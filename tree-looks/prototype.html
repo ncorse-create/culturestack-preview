@@ -6,22 +6,28 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0D0D0F">
-<title>Paper Trail · Influence Tree · Culture Stack</title>
+<title>Work details · Culture Stack</title>
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="culture-stack.png">
-<link rel="stylesheet" href="prototype.css?v=3">
+<link rel="stylesheet" href="prototype.css?v=4">
 <script defer src="catalog.js"></script>
-<script defer src="prototype.js?v=3"></script>
+<script defer src="genre-data.js?v=4"></script>
+<script defer src="prototype.js?v=4"></script>
 </head>
-<body data-theme="dark" data-look="1" data-mode="tree">
+<body data-theme="dark" data-look="1" data-mode="mega" data-screen="work">
 <header class="mast">
   <div class="mast-inner">
     <div class="brand"><img class="mark" src="culture-stack.png" width="38" height="38" alt="">Culture Stack</div>
-    <nav class="switch looks" aria-label="Map view">
+    <nav class="switch entries" aria-label="Preview entry points">
+      <button data-destination="library"><i data-icon="shelf"></i>Library</button>
+      <button data-destination="work"><i data-icon="details"></i>Work details</button>
+      <button data-destination="you"><i data-icon="person"></i>You</button>
+    </nav>
+    <nav class="switch looks" aria-label="Map view" hidden>
       <button data-look="1" title="Paper Trail" aria-pressed="true"><i data-icon="lineage"></i>Paper Trail</button>
       <button data-look="3" title="Signal Lines" aria-pressed="false"><i data-icon="switch"></i>Signal Lines</button>
       <button data-look="4" title="Media Shelf" aria-pressed="false"><i data-icon="shelf"></i>Media Shelf</button>
-      <button data-look="2" hidden title="Orbit · Desktop Mega Tree" aria-pressed="false"><i data-icon="orbit"></i>Orbit</button>
+      <button data-look="2" hidden title="Orbit · Desktop" aria-pressed="false"><i data-icon="orbit"></i>Orbit</button>
     </nav>
     <div class="utilities">
       <button id="frameBtn" class="phone-btn" aria-pressed="false" aria-label="Phone frame"><i data-icon="phone"></i><span>Phone frame</span></button>
@@ -36,23 +42,21 @@
 <div id="stage">
  <div id="device">
   <div class="statusbar" aria-hidden="true"><span>9:41</span><div></div><span><i data-icon="signal"></i><i data-icon="wifi"></i><i data-icon="battery"></i></span></div>
-  <main id="shell">
+  <main id="entry" tabindex="-1"></main>
+  <main id="shell" hidden>
     <section class="intro" aria-labelledby="lookTitle">
       <div class="heading">
-        <div class="title-line"><h1 id="lookTitle">Paper Trail</h1>
+        <div class="title-line"><h1 id="lookTitle">Mega Tree</h1>
           <span id="miniStats"></span>
           <button class="guide" data-action="guide" title="How to read this view" aria-label="How to read this view"><i data-icon="help"></i><span>How to read</span></button></div>
         <p id="subtitle"></p>
       </div>
       <div class="mode-tools">
-        <nav class="switch modes" aria-label="Which shelves to include">
-          <button title="This work’s shelf only" data-mode="tree" aria-pressed="true"><i data-icon="tree"></i>Influence Tree</button>
-          <button title="Include every media shelf" data-mode="mega" aria-pressed="false"><i data-icon="web"></i>Mega Tree</button>
-        </nav>
+        <div id="mapLinks"></div>
         <button class="icon-btn compact-search" data-action="find" aria-label="Find a title"><i data-icon="search"></i></button>
       </div>
     </section>
-    <section class="board" aria-label="Interactive influence map">
+    <section class="board" aria-label="Interactive tree">
       <div class="toolbar">
         <div class="walk">
           <button id="goBack" title="Go back (Alt + ←)"><i data-icon="back"></i>Back</button>

@@ -1,9 +1,8 @@
 (() => {
 'use strict';
 
-// One directed catalog supports every rendering. Only the visible camera,
-// selection, and the single return point for each map change while browsing.
-const cover=n=>'art/'+n.id+'.webp';
+// Works and genre tags share a renderer, but have separate directed graphs.
+const cover=n=>'art/'+(n.representative||n).id+'.webp';
 const jacket=n=>"--jacket:url('"+cover(n)+"');";
 const matte=n=>`<span class="art-mat" style="${jacket(n)}">${print(n)}</span>`;
 function print(n,extra='') {
@@ -12,7 +11,8 @@ function print(n,extra='') {
 
 const {nodes,edges}=catalog;
 const byId=new Map(nodes.map((n,i)=>[n.id,Object.assign(n,{index:i,up:[],down:[]})]));
-const item=id=>byId.get(id);
+const tags=new Map();
+const item=id=>byId.get(id)||tags.get(id);
 const shelves={music:'Music',games:'Games',books:'Books',movies:'Film',tv:'TV'};
 const order=Object.keys(shelves);
 const timeOrder=(a,b)=>Number(a.year)-Number(b.year)||a.title.localeCompare(b.title,'en');
@@ -24,6 +24,36 @@ for(const edge of edges){
 }
 nodes.forEach(n=>{n.up.sort(timeOrder);n.down.sort(timeOrder)});
 const byYear=nodes.slice().sort(timeOrder);
+// The first release in a library gives a tag its date. Cover choice stays
+// independent, so the illustration can be a particularly recognizable work.
+const kindNames={genre:'Genre',subgenre:'Subgenre',scene:'Scene'};
+const kinds=Object.keys(kindNames);
+const units={music:'album',games:'game',books:'book',movies:'film',tv:'show'};
+const unitCount=(s,count)=>count+' '+units[s]+(count===1?'':'s');
+const genresByShelf={};
+for(const shelf of order){
+  const samples=genreSamples[shelf];
+  const idFor=key=>'tags/'+shelf+'/'+key;
+  genresByShelf[shelf]=samples.map(([key,kind,title,releases])=>{
+    const members=releases.split(' ').map(slug=>byId.get(shelf+'/'+slug));
+    const representative=members[0];
+    members.sort(timeOrder);
+    const tag={id:idFor(key),shelf,kind,title,members,representative,year:members[0].year,
+      creator:unitCount(shelf,members.length),up:[],down:[]};
+    tags.set(tag.id,tag);
+    return tag;
+  });
+  for(const [key,,,,sources] of samples){
+    if(!sources)continue;
+    const tag=tags.get(idFor(key));
+    for(const parent of sources.split(' ')){
+      const root=tags.get(idFor(parent));
+      root.down.push(tag);
+      tag.up.push(root);
+    }
+  }
+  genresByShelf[shelf].forEach(g=>{g.up.sort(timeOrder);g.down.sort(timeOrder)});
+}
 const edgeBetween=(a,b)=>a&&b&&edges.find(e=>e.from===a.id&&e.to===b.id||e.from===b.id&&e.to===a.id);
 const $=(s,el=document)=>el.querySelector(s);
 const $$=(s,el=document)=>[...el.querySelectorAll(s)];
@@ -34,6 +64,12 @@ const fixed=x=>Math.round(x*100)/100;
 const px=x=>fixed(x)+'px';
 const radians=d=>d*Math.PI/180;
 const icons={
+ person:'<circle cx="12" cy="7.5" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1Z"/>',
+ details:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8v6H8zM8 17h6"/>',
+ genre:'<rect x="3" y="3" width="7" height="7" rx="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.7"/>',
+ subgenre:'<path d="M2.8 5q0-2.2 2.2-2.2h6.4l9.2 9.2q1 1 0 2L14 20.6q-1 1-2 0l-9.2-9.2Z"/><circle cx="7.8" cy="7.8" r="1.1"/>',
+ scene:'<path d="M4 6q7 2 14-2l1 6q1 6-4 10-7-1-9-7ZM8 10l2 1m4-1 2-1m-6 5q2 2 5-1"/>',
+ rows:'<path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/>',
  play:'<path d="M6 4l13 8-13 8Z" fill="currentColor"/>',
  pause:'<path d="M8 5v14M16 5v14" stroke-width="3.5"/>',
  pile:'<rect x="8" y="5" width="11" height="16" rx="2"/><path d="m5 18-2-12a2 2 0 0 1 2-2l9-2"/>',
@@ -78,19 +114,35 @@ const lookNames=['','Paper Trail','Orbit','Signal Lines','Media Shelf'];
 const slugs=['','paper-trail','orbit','signal-lines','media-shelf'];
 const params=new URLSearchParams(location.search);
 const rawLook=params.get('look')||params.get('view');
+const entry=$('#entry');
+const mapNames={tree:'Influence Tree',mega:'Mega Tree',genre:'Genre Tree'};
+const screenNames={work:'Work details',library:'Library',you:'You'};
+const feature={music:'music/kid-a',movies:'movies/blade-runner',books:'books/dune',games:'games/dark-souls',tv:'tv/the-sopranos'};
 const initialId=params.get('title');
-const start=item(initialId)||nodes.find(n=>n.id.split('/')[1]===initialId)||item('movies/blade-runner');
+const start=byId.get(initialId)||nodes.find(n=>n.id.split('/')[1]===initialId)||item(feature.movies);
+const urlMode=params.get('mode');
+const initialMode=urlMode==='genre'||params.has('group')?'genre':
+  urlMode==='mega'||(!urlMode&&['2','orbit'].includes(rawLook))?'mega':'tree';
+const initialPage=params.get('page');
+const initialShelf=order.includes(params.get('shelf'))?params.get('shelf'):'music';
+const tagId=params.get('group')||initialId;
+const startTag=tags.get(tagId)||tags.get('tags/'+initialShelf+'/'+tagId)||genresByShelf[initialShelf][0];
 const state={
-  look:[1,2,3,4].includes(+rawLook)?+rawLook:Math.max(1,slugs.indexOf(rawLook)),
-  mode:params.get('mode')==='mega'||(!params.has('mode')&&['2','orbit'].includes(rawLook))?'mega':'tree',
+  screen:Object.hasOwn(screenNames,initialPage)?initialPage:rawLook||urlMode||initialId||params.has('group')?'map':'work',
+  shelf:initialShelf,layout:params.get('layout')==='grid'?'grid':'grouped',work:start.id,
+  look:[1,2,3,4].includes(+rawLook)?+rawLook:Math.max(1,slugs.indexOf(rawLook)),mode:initialMode,
   theme:params.get('theme')==='light'?'light':'dark',frame:params.get('frame')==='1',
-  browse:params.get('browse')==='1',selected:start.id,via:null,pages:[0,0],zoom:1,x:0,y:0
+  browse:params.get('browse')==='1',selected:initialMode==='genre'?startTag.id:start.id,
+  resume:false,via:null,pages:[0,0],zoom:1,x:0,y:0
 };
+const onMap=()=>state.screen==='map';
 const mega=()=>state.mode==='mega';
-const browsing=()=>mega()&&state.browse;
+const genre=()=>state.mode==='genre';
+const hasOverview=()=>mega()||genre();
+const browsing=()=>hasOverview()&&state.browse;
 const phone=()=>device.clientWidth<=700;
 const mobileInput=matchMedia('(hover: none) and (pointer: coarse)');
-const orbitAvailable=()=>mega()&&!phone()&&!mobileInput.matches;
+const orbitAvailable=()=>hasOverview()&&!phone()&&!mobileInput.matches;
 const active=()=>item(state.selected);
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let paused=reducedMotion.matches;
@@ -109,23 +161,26 @@ function selection(){
   const linked=new Set([...up,...down]);
   const relevant=new Set(n?[n.shelf,...[...linked].map(m=>m.shelf)]:order);
   const columns=order.filter(s=>(mega()&&!phone()&&!mobileInput.matches)||relevant.has(s));
-  const list=byYear.filter(m=>mega()?columns.includes(m.shelf):m===n||linked.has(m));
+  const list=genre()?genresByShelf[active().shelf].filter(m=>!n||!phone()||m===n||linked.has(m)).sort(timeOrder):
+    byYear.filter(m=>mega()?columns.includes(m.shelf):m===n||linked.has(m));
   return {n,up,down,linked,relevant,columns,list};
 }
 const creditRole={movies:'Director',tv:'Creator',games:'Developer',books:'Author',music:'Artist'};
-const creditLine=n=>creditRole[n.shelf]+' · '+n.creator;
-const mutedIcon=n=>`<span class="work-symbol ${shelfOf(n)}" aria-hidden="true">${icon(n.shelf)}</span>`;
+const categoryName=n=>n.kind?kindNames[n.kind]:shelves[n.shelf];
+const creditLine=n=>n.kind?n.creator+' in library':creditRole[n.shelf]+' · '+n.creator;
+const mutedIcon=n=>`<span class="work-symbol ${shelfOf(n)}" aria-hidden="true">${icon(n.kind||n.shelf)}</span>`;
 const titleOf=n=>n.title+(namedTwice.has(n.title)?' ('+n.year+')':'');
-const nameOf=n=>esc(n.title+', '+shelves[n.shelf]+', '+n.year+', '+n.creator);
+const nameOf=n=>esc(n.title+', '+categoryName(n)+', '+(n.kind?'first in library ':'')+n.year+', '+n.creator);
 const shelfOf=n=>'shelf-'+n.shelf;
-const eyebrow=n=>`<span class="eyebrow ${shelfOf(n)}"><span class="spot"></span>${shelves[n.shelf]} · ${esc(n.year)}</span>`;
+const eyebrow=n=>`<span class="eyebrow ${shelfOf(n)}">${n.kind?icon(n.kind):'<span class="spot"></span>'}${categoryName(n)} · ${esc(n.year)}</span>`;
 const loc=(x,y,w,h)=>`--x:${px(x)};--y:${px(y)};${w!=null?'--w:'+px(w)+';':''}${h!=null?'--h:'+px(h)+';':''}`;
 const svg=content=>`<svg class="map-svg" aria-hidden="true">${content}</svg>`;
 const place=(cls,x,y,w,h,content)=>`<div class="placed ${cls}" style="${loc(x,y,w,h)}">${content}</div>`;
 function nodeButton(n,cls,style,content,tip=false){
   const a=active(), selected=!browsing()&&a===n;
   const rank=browsing()?'available':selected?'selected':isRelated(a,n)?'linked':'context';
-  const where={available:'',selected:'Selected. Open details. ',linked:a.up.includes(n)?'Source. ':'Inspired work. ',context:'Other release. '}[rank];
+  const where=genre()?({available:'',selected:'Selected. Open details. ',linked:a.up.includes(n)?'Root. ':'Branch. ',context:'Other group. '}[rank]):
+    {available:'',selected:'Selected. Open details. ',linked:a.up.includes(n)?'Source. ':'Inspired work. ',context:'Other release. '}[rank];
   return `<button data-id="${n.id}" aria-pressed="${selected}" ${tip?'data-tip="1"':''} aria-label="${where}${nameOf(n)}" class="node ${shelfOf(n)} ${rank} ${cls}" style="${style}">${content}</button>`;
 }
 const pageCount=(list,limit)=>Math.ceil(list.length/limit);
@@ -138,13 +193,13 @@ function paged(list,limit,side){
 function pager(side,count,limit,compact=false){
   if(count<=limit)return '';
   const p=state.pages[side],last=Math.ceil(count/limit)-1,start=p*limit;
-  const what=side?'influenced titles':'influences';
+  const what=genre()?(side?'branches':'roots'):side?'influenced titles':'influences';
   return `<span class="pager"><button aria-label="Previous ${what}" data-page="${side}" data-step="-1" ${p===0?'disabled':''}>${icon('left')}</button><span>${compact?(p+1)+' / '+(last+1):(start+1)+'–'+Math.min(count,start+limit)+' of '+count}</span><button aria-label="Next ${what}" data-page="${side}" data-step="1" ${p===last?'disabled':''}>${icon('right')}</button></span>`;
 }
 function say(message){$('#live').textContent=message}
 function branchButton(list,side,n){
-  const label=side?'Inspired works':list.length===1?'Source':'Sources';
-  const context=side?'Works influenced by '+titleOf(n):'Works that influenced '+titleOf(n);
+  const label=genre()?(side?'Branches':'Roots'):side?'Inspired works':list.length===1?'Source':'Sources';
+  const context=genre()?label+' of '+n.title:side?'Works influenced by '+titleOf(n):'Works that influenced '+titleOf(n);
   if(list.length<2)return `<span class="mono branch-name">${label}</span>`;
   const id=registerGroup(list,label,context);
   return `<button class="mono pile-trigger" data-group="${id}" aria-label="Fan out ${esc(context)}">${icon('pile')}${label}${icon('caret')}</button>`;
@@ -188,21 +243,38 @@ function typeFit(text,width,size,minimum,lines=2,family='Spectral'){
 
 // The distinction between shelf and catalog stays visible after the tour.
 function readingKey(){
-  const small=phone(),shelf=shelves[active().shelf];
+  const small=phone();
+  if(genre()){
+    const origin=small?'above':'on the left',child=small?'below':'on the right';
+    const branchKey=small?['Year','Branch']:['Branch','Year'];
+    const across=small?'down':'to the right';
+    const overview={
+      1:['Choose a cover or open a stack. Each row starts with the earliest releases.','Year','Type'],
+      2:['Genres, subgenres and scenes orbit clockwise by first release in your library.','Type','Year'],
+      3:['Follow each line '+across+' by first release in your library.',...(small?['Type','Year']:['Year','Type'])],
+      4:['Groups run down each column by first release in your library.','Type','Year']
+    };
+    const focus={
+      1:['Roots '+origin+', branches '+child+'. Dates mark first releases in your library.',...branchKey],
+      2:['Roots on the left, branches on the right. Each outer ring is a group type.','Type','Year'],
+      3:['Lines flow from roots '+origin+' to branches '+child+'.',...(small?['Year','Branch']:['Branch','Year'])],
+      4:[small?'Roots above, branches below. Select a group again for its works.':'Roots on the top shelf, branches below. Each row runs in release order.','Year','Branch']
+    };
+    return (browsing()?overview:focus)[state.look];
+  }
   const axis=small?['Shelf','Year']:['Year','Shelf'];
   const flow=small?'Sources above, inspired works below.':'Sources on the left, inspired works on the right.';
   const time=small?'Earlier above, later below.':'Earlier on the left, later on the right.';
-  const scope=small?(mega()?'Across shelves. ':shelf+' only. '):'';
   if(browsing()){
     if(state.look===2)return ['Each ring follows one shelf clockwise by year. Select a cover to trace its links.','Shelf','Year'];
     if(state.look===3)return [time+' Open a stack to choose a work.',...axis];
-    if(state.look===1)return ['Choose a stack to explore all five shelves by era.',...(small?['Shelf','Year']:['Year','Shelf'])];
+    if(state.look===1)return ['Choose a stack to explore by era.',...(small?['Shelf','Year']:['Year','Shelf'])];
     return ['Shelves across, years down. Select a cover or open a stack.','Shelf','Year'];
   }
-  if(state.look===1)return [scope+flow,...(small?['Year','Influence']:['Influence','Year'])];
+  if(state.look===1)return [flow,...(small?['Year','Influence']:['Influence','Year'])];
   if(state.look===2)return ['Direct links sit inside. Other releases circle them clockwise by year.','Shelf','Year'];
-  if(state.look===3)return [scope+time+(small?'':mega()?' Icons mark other releases.':' Each branch is a direct link.'),...(mega()?axis:small?['Branch','Year']:['Year','Branch'])];
-  if(!mega())return [scope+(small?'Sources above, inspired works below.':'Read each shelf in release order. Sources sit above the works that followed.'),'Year','Influence'];
+  if(state.look===3)return [time+(small?'':mega()?' Icons mark other releases.':' Each branch is a direct link.'),...(mega()?axis:small?['Branch','Year']:['Year','Branch'])];
+  if(!mega())return [(small?'Sources above, inspired works below.':'Read each shelf in release order. Sources sit above the works that followed.'),'Year','Influence'];
   return [small?'Years run down. Tap empty space for all shelves.':'Years run down each shelf. Covers show direct links. Icons mark other releases.','Shelf','Year'];
 }
 function syncSpin(){
@@ -215,57 +287,71 @@ function syncSpin(){
 }
 function syncHeader(){
   body.classList.toggle('framed',state.frame);
-  if(!mega())state.browse=false;
-  if(state.look===2&&!orbitAvailable())state.look=lastSharedLook;
+  if(!hasOverview())state.browse=false;
+  if(onMap()&&state.look===2&&!orbitAvailable())state.look=lastSharedLook;
   if(state.look!==2)lastSharedLook=state.look;
-  const {look,mode,theme,frame}=state;
-  const {n,up,down,linked,relevant}=selection();
-  Object.assign(body.dataset,{look,mode,browse:String(browsing()),theme});
-  $('.looks [data-look="2"]').hidden=!orbitAvailable();
-  syncSpin();
+  const {look,mode,theme,frame,screen}=state;
+  Object.assign(body.dataset,{look,mode,screen,browse:String(browsing()),theme});
+  $('.entries').hidden=onMap();
+  $('.looks').hidden=!onMap();
+  shell.hidden=!onMap();
+  entry.hidden=onMap();
+  $$('button[data-destination]').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.destination===screen));
+  $$('button[data-theme]').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.theme===theme));
   const frameLabel=frame?'Full canvas':'Phone frame';
   $('#frameBtn').setAttribute('aria-pressed',frame);
   $('#frameBtn').setAttribute('aria-label',frameLabel);
   $('#frameBtn').title=frameLabel;
   $('#frameBtn').innerHTML=icon(frame?'desktop':'phone')+'<span>'+frameLabel+'</span>';
   $('meta[name=theme-color]').content=theme==='dark'?'#0D0D0F':'#F5F1E8';
+  if(!onMap())return;
+  const {n,up,down,linked,relevant,list}=selection();
+  $('.looks [data-look="2"]').hidden=!orbitAvailable();
+  syncSpin();
   const [text,horiz,vert]=readingKey();
-  $('#lookTitle').textContent=lookNames[look];
+  $('#lookTitle').textContent=mapNames[mode];
   $('#subtitle').textContent=n&&!linked.size?
     (mega()?'No direct links yet. Explore other releases on the map.':'This work has no direct links on the '+shelves[n.shelf]+' shelf.') : text;
-  document.title=lookNames[look]+' · '+(mega()?'Mega Tree':'Influence Tree')+' · Culture Stack';
-  for(const key of ['look','mode','theme']){
-    $$('button[data-'+key+']').forEach(btn=>btn.setAttribute('aria-pressed',String(state[key])===btn.dataset[key]));
-  }
-  const polar=look===2&&mega();
+  document.title=lookNames[look]+' · '+mapNames[mode]+' · Culture Stack';
+  $$('button[data-look]').forEach(btn=>btn.setAttribute('aria-pressed',String(look)===btn.dataset.look));
+  const polar=look===2;
   $('#legend').innerHTML=polar?
-    `<span class="legend-part"><b>◎</b>Shelf</span><span class="legend-part"><b>↻</b>Year</span>`:
+    `<span class="legend-part"><b>◎</b>${horiz}</span><span class="legend-part"><b>↻</b>${vert}</span>`:
     `<span class="legend-part"><b>X</b>${horiz}${icon('arrow')}</span><span class="legend-part"><b>Y</b>${vert}${icon('down')}</span>`;
-  $('#legend').setAttribute('aria-label',polar?'Outer rings by shelf, years clockwise':'X axis '+horiz+', Y axis '+vert);
-  const heading=mega()?'All five shelves':shelves[n.shelf]+' only';
-  const root=active(),all=neighbors(root);
-  const within=all.filter(m=>m.shelf===root.shelf).length;
-  const showCount=(count,label)=>count+(count===1?' direct link ':' direct links ')+label;
-  $('.modes [data-mode="tree"]').title=showCount(within,'on the '+shelves[root.shelf]+' shelf');
-  $('.modes [data-mode="mega"]').title=showCount(all.length,'across the catalog');
-  const group=mega()?order:[n.shelf];
-  const scope=group.map(s=>`<button data-search-shelf="${s}" class="shelf-${s} ${relevant.has(s)?'':'inactive'}" aria-label="Find a title in ${shelves[s]}" title="Find a title in ${shelves[s]}">${icon(s)}</button>`).join('');
+  $('#legend').setAttribute('aria-label',polar?'Outer rings by '+horiz+', years clockwise':'X axis '+horiz+', Y axis '+vert);
+  const root=active(),shelf=shelves[root.shelf];
+  const heading=mega()?'All five shelves':shelf+' only';
+  const scope=`<span class="phone-scope ${shelfOf(root)}">${icon(mega()?'web':root.shelf)}${heading}</span>`;
+  const secondary=`<button class="secondary-tree" data-tree="tree" data-root="${root.id}" title="Follow only ${shelf} connections from ${esc(root.title)}">
+    ${icon('tree')}<span>Influence Tree<small> · ${shelf} only</small></span>${icon('arrow')}</button>`;
+  const tagButtons=kinds.map(k=>`<button class="kind-key ${shelfOf(root)}" data-kind="${k}" title="Find ${kindNames[k].toLowerCase()}s">${icon(k)}${kindNames[k]}</button>`).join('');
+  $('#mapLinks').innerHTML=genre()?tagButtons:scope+(mega()?secondary:'');
+  const searchLabel=genre()?'Find a group':'Find a title';
+  $('.compact-search').setAttribute('aria-label',searchLabel);
+  $('.find').innerHTML=icon('search')+searchLabel+' <kbd>/</kbd>';
+  $('.find').title=searchLabel;
+  plot.setAttribute('aria-label','Drag to pan. Scroll or pinch to zoom. Select a '+(genre()?'group':'title')+' to see its connections. Select it again for details.');
+  $('#crumbs').setAttribute('aria-label',genre()?'Selected group':'Selected work');
+  const group=mega()?order:[root.shelf];
+  const symbols=group.map(s=>`<button data-search-shelf="${s}" class="shelf-${s} ${relevant.has(s)?'':'inactive'}" aria-label="${searchLabel} in ${shelves[s]}" title="${searchLabel} in ${shelves[s]}">${icon(s)}</button>`).join('');
   const sources=up.length+' source'+(up.length===1?'':'s');
-  $('#scope').innerHTML=`<div class="scope-symbols">${scope}</div><strong>${heading}</strong>`+
-    (mega()?'':`<span>${sources} ${icon('arrow')} ${down.length} inspired</span>`);
-  $('.show-all').hidden=!mega()||browsing();
+  $('#scope').innerHTML=`<div class="scope-symbols">${symbols}</div><strong>${heading}</strong>`+
+    (hasOverview()?'':`<span>${sources} ${icon('arrow')} ${down.length} inspired</span>`);
+  $('.show-all').hidden=!hasOverview()||browsing();
+  $('.show-all').title=genre()?'Show all groups on this shelf':'Deselect and show every shelf';
   const label=linked.size+(linked.size===1?' direct link':' direct links');
-  $('#miniStats').textContent=browsing()?nodes.length+' titles':label;
-  $('#summary').innerHTML=browsing()?`${nodes.length} titles · ${order.length} shelves`:
+  const total=genre()?list.length+' groups':nodes.length+' titles';
+  $('#miniStats').textContent=(genre()?shelf+' · ':'')+(browsing()?total:label);
+  $('#summary').innerHTML=browsing()?total+' · '+(genre()?shelf:order.length+' shelves'):
     linked.size?`<button data-action="connections" aria-label="Fan out ${label}">${icon('pile')}${label}${icon('right')}</button>`:label;
   syncCrumbs();
 }
 function syncCrumbs(){
   const n=active(),btn=$('#goBack');
-  btn.disabled=!mega()&&!treeEntry;
-  btn.title=mega()?'Back to Influence Tree':treeEntry?'Back to '+titleOf(item(treeEntry.selected)):'Go back';
+  btn.title='Back to '+(parentLabel||(mega()?(browsing()?'You':'Work details'):'Library'));
+  const verb=state.resume?'Return to':'Explore';
   $('#crumbs').innerHTML=browsing()?
-    `<button class="here" data-action="resume" title="Return to ${nameOf(n)}">${icon('focus')}<span class="truncate">Return to ${esc(n.title)}</span></button>`:
+    `<button class="here" data-action="resume" title="${verb} ${nameOf(n)}">${icon('focus')}<span class="truncate">${verb} ${esc(n.title)}</span></button>`:
     `<button class="here ${shelfOf(n)}" data-action="current" title="Details for ${nameOf(n)}" aria-label="Details for ${nameOf(n)}"><span class="spot"></span><span class="truncate">${esc(n.title)}</span><span class="year">${n.year}</span>${icon('caret')}</button>`;
 }
 let lastSize='';
@@ -282,12 +368,12 @@ function draw(smooth=false){
   const render=[null,drawTrail,drawOrbit,drawSignal,drawShelf][state.look];
   const {n,linked}=ctx;
   let markup='';
-  if(browsing()&&state.look!==2)markup=catalogMap(ctx);
-  else if(!mega()&&!linked.size){
+  if(browsing()&&state.look!==2)markup=genre()?genreOverview(ctx):catalogMap(ctx);
+  else if(!hasOverview()&&!linked.size){
     const count=neighbors(n).length;
     const action=count?'See '+count+(count===1?' link':' links')+' in Mega Tree':'Explore Mega Tree';
     markup=selectedCard(n,w/2,h/2-35,compact?Math.min(w-48,314):Math.min(330,w*.35),compact?116:Math.min(h-117,442),compact);
-    markup+=`<div class="no-results"><button data-mode="mega">${action} ${icon('arrow')}</button></div>`;
+    markup+=`<div class="no-results"><button data-tree="mega" data-root="${n.id}">${action} ${icon('arrow')}</button></div>`;
   }else markup=render(ctx);
   world.innerHTML=markup;
   delete world.dataset.detail;
@@ -297,32 +383,130 @@ function refresh({reset=true,pages=true}={}){
   if(pages)state.pages=[0,0];
   if(reset)Object.assign(state,{zoom:1,x:0,y:0});
   syncHeader();
-  draw();
+  if(onMap()){
+    if(entry.childElementCount)entry.replaceChildren();
+    draw();
+  }else{
+    world.replaceChildren();
+    $('#mapLinks').replaceChildren();
+    renderEntry();
+  }
 }
 
-// A sequence of highlights is one visit. Keep the entry camera for Back.
-// Browser history gets a new entry for a map or a page, never per pin.
+/* Lightweight entry pages. All covers open the same work detail surface.
+   The grouped Library alone owns the two single-shelf entry points. */
+const workLink=n=>`<button data-work="${n.id}" class="library-work ${shelfOf(n)}" aria-label="Work details for ${nameOf(n)}">
+  <span class="cover-space">${print(n)}</span><strong>${esc(n.title)}</strong><span class="work-credit truncate">${esc(n.creator)}</span>
+</button>`;
+const shelfWorks=s=>byYear.filter(m=>m.shelf===s);
+function libraryPage(){
+  const {shelf,layout}=state;
+  const grouped=layout==='grouped';
+  const works=shelfWorks(shelf),groups=genresByShelf[shelf];
+  const tabs=order.map(key=>`<button class="shelf-${key}" data-library="${key}" aria-pressed="${key===shelf}">${icon(key)}${shelves[key]}</button>`).join('');
+  const views=['grouped','grid'].map(v=>`<button data-layout="${v}" aria-pressed="${v===layout}" title="${v==='grid'?'Grid':'Grouped'} view">${icon(v==='grid'?'genre':'rows')}${v==='grid'?'Grid':'Grouped'}</button>`).join('');
+  const links=`<nav class="library-trees" aria-label="Explore the ${shelves[shelf]} shelf">
+    <button data-tree="genre" data-all="1">${icon('lineage')}<span>Genre Tree<small>Genres, subgenres &amp; scenes</small></span>${icon('right')}</button>
+    <button data-tree="tree" data-root="${feature[shelf]}">${icon('tree')}<span>Influence Tree<small>Connections in ${shelves[shelf]}</small></span>${icon('right')}</button>
+  </nav>`;
+  const rows=grouped?groups.map(g=>`<section class="library-group">
+    <button class="group-label" data-tree="genre" data-root="${g.id}" aria-label="Explore ${esc(g.title)} in Genre Tree">
+      <span class="mono">${icon(g.kind)}${kindNames[g.kind]}</span><span>${esc(g.title)} ${icon('right')}</span>
+    </button>
+    <div class="work-row">${[g.representative,...g.members.filter(n=>n!==g.representative)].map(workLink).join('')}</div>
+  </section>`).join(''):'';
+  return `<div class="entry-page library-page shelf-${shelf}">
+    <header class="entry-heading"><h1>Library</h1><div role="group" class="switch layouts" aria-label="Library layout">${views}</div></header>
+    <div class="shelf-picker" role="group" aria-label="Media shelf">${tabs}</div>
+    ${grouped?links:''}
+    <div class="library-caption mono"><span>${unitCount(shelf,works.length)}</span><span>${grouped?'Grouped by genre':'Release order'}</span></div>
+    ${grouped?rows:'<div class="work-grid">'+works.map(workLink).join('')+'</div>'}
+  </div>`;
+}
+function treePreview(n){
+  // Choose direct links for the two sides, including one-sided branches.
+  const preview=[n.up[0]||n.down[1],n,n.down[0]||n.up[1]];
+  return `<span class="entry-constellation" aria-hidden="true">
+    <svg viewBox="0 0 320 104" fill="none"><path d="M0 25H40C96 25 92 52 158 52S225 80 281 80H320M58 25C120 25 87 91 164 91M145 12C228 12 206 80 268 80"/><circle cx="96" cy="38" r="3"/><circle cx="227" cy="67" r="3"/></svg>
+    ${preview.map((m,i)=>m&&preview.indexOf(m)===i?`<span class="sample-${i} ${shelfOf(m)}">${print(m)}</span>`:'').join('')}
+  </span>`;
+}
+function megaEntryLink(n,all=false){
+  return `<button class="mega-cta" data-tree="mega" data-root="${n.id}" data-all="${+all}" aria-label="Open Mega Tree${all?'':' for '+esc(n.title)}">
+    <span class="mega-text"><span class="mega-kicker mono">${icon('web')}All five shelves</span>
+    <strong>Mega Tree ${icon('arrow')}</strong>
+    <span>${all?'Explore connections across your library.':'Trace this work across music, games, books, film and TV.'}</span></span>${treePreview(n)}</button>`;
+}
+function workPage(){
+  const n=item(state.work);
+  const tags=genresByShelf[n.shelf].filter(g=>g.members.includes(n));
+  const lane=(title,list)=>list.length?`<section class="work-lane"><h2>${title}</h2><div class="work-row">${list.map(workLink).join('')}</div></section>`:'';
+  return `<div class="entry-page work-page ${shelfOf(n)}">
+    <section class="work-hero" style="${jacket(n)}">
+      <div class="work-poster">${print(n)}</div>
+      <div class="hero-info"><span class="eyebrow">${icon(n.shelf)}${shelves[n.shelf]} · ${n.year}</span>
+        <h1>${esc(n.title)}</h1><p>${esc(creditLine(n))}</p>
+        <div class="tags">${tags.slice(0,3).map(g=>'<span>'+esc(g.title)+'</span>').join('')}</div>
+      </div>
+    </section>
+    <section class="work-links"><h2>Influences</h2>${megaEntryLink(n)}</section>
+    ${lane('Influenced by',n.up)}${lane('Inspired works',n.down)}
+    ${!neighbors(n).length?lane('On the '+shelves[n.shelf]+' shelf',shelfWorks(n.shelf).filter(m=>m!==n).slice(0,7)):''}
+  </div>`;
+}
+function youPage(){
+  const picks=['music/in-rainbows','movies/blade-runner','games/cyberpunk-2077','books/dune','tv/twin-peaks'].map(item);
+  const totals=order.map(s=>`<button class="shelf-${s}" data-library="${s}">${icon(s)}<strong>${shelves[s]}</strong><span>${shelfWorks(s).length}</span>${icon('right')}</button>`).join('');
+  return `<div class="entry-page you-page">
+    <header class="entry-heading"><h1>You</h1></header>
+    <div class="you-layout">
+      <section class="you-library"><div class="you-badge">${icon('person')}</div><div><h2>Your library</h2><p>${nodes.length} works · ${order.length} shelves</p></div>
+        <div class="you-shelves">${totals}</div></section>
+      <div><section class="places"><h2>Places</h2>${megaEntryLink(item('movies/blade-runner'),true)}</section>
+        <section class="work-lane"><h2>Favorites</h2><div class="work-row">${picks.map(workLink).join('')}</div></section></div>
+    </div>
+  </div>`;
+}
+function renderEntry(){
+  const title=screenNames[state.screen];
+  const backLink=parentLabel?`<button class="entry-back" data-action="close">${icon('back')}${esc(parentLabel)}</button>`:'';
+  const page=({library:libraryPage,work:workPage,you:youPage})[state.screen];
+  document.title=(state.screen==='work'?item(state.work).title:title)+' · Culture Stack';
+  entry.innerHTML=backLink+page();
+}
 
+// One history entry per destination. Highlights, camera, filters and view
+// changes replace the current entry so Back returns to the page of origin.
+let parentLabel=null;
 function snapshot(){
-  const {look,mode,selected,via,browse,pages,zoom,x,y}=state;
-  return {look,mode,selected,via,browse,pages:[...pages],zoom,x,y};
+  const {screen,shelf,layout,work,look,mode,selected,via,browse,resume,pages,zoom,x,y}=state;
+  return {screen,shelf,layout,work,look,mode,selected,via,browse,resume,pages:[...pages],zoom,x,y};
 }
-let treeEntry=null,megaEntry=mega()?{...snapshot(),mode:'tree',browse:false,look:lastSharedLook}:null;
-let nativeParent=false;
-const cursor=()=>({map:snapshot(),treeEntry,megaEntry,nativeParent});
 function record(page='map',push=false){
-  const data={treePreview:1,...cursor(),page};
+  const rows=onMap()?[]:$$('.work-row',entry).map(el=>el.scrollLeft);
+  const data={treePreview:4,map:snapshot(),page,parentLabel,rows,scroll:onMap()?0:entry.scrollTop};
   const url=new URL(location.href);
   if(url.protocol!=='file:'){
-    url.searchParams.set('look',state.look);
-    url.searchParams.set('mode',state.mode);
-    url.searchParams.set('title',state.selected);
-    url.searchParams.delete('filter');
-    for(const key of ['browse','theme','frame']){
-      const value=state[key];
-      if(value===false||value==='all'||value==='dark')url.searchParams.delete(key);
-      else url.searchParams.set(key,value===true?'1':value);
+    const q=url.searchParams;
+    for(const key of ['view','filter','group','layout','page','title','shelf','look','mode','browse','theme','frame'])q.delete(key);
+    if(onMap()){
+      q.set('look',state.look);
+      q.set('mode',state.mode);
+      if(genre()){
+        q.set('shelf',active().shelf);
+        q.set('group',state.selected.split('/').at(-1));
+      }else q.set('title',state.selected);
+      if(browsing())q.set('browse','1');
+    }else{
+      q.set('page',state.screen);
+      if(state.screen==='work')q.set('title',state.work);
+      if(state.screen==='library'){
+        q.set('shelf',state.shelf);
+        if(state.layout!=='grouped')q.set('layout',state.layout);
+      }
     }
+    if(state.theme!=='dark')q.set('theme',state.theme);
+    if(state.frame)q.set('frame','1');
   }
   try{history[push?'pushState':'replaceState'](data,'',url);return true}
   catch{return false}
@@ -330,10 +514,40 @@ function record(page='map',push=false){
 function saveMap(){
   if(layer.hidden&&history.state?.page==='map')record();
 }
+function navigate(next,replace=false){
+  const origin=onMap()?mapNames[state.mode]:screenNames[state.screen];
+  if(!replace){
+    record(dialog?.type==='details'?'details':'map');
+    parentLabel=dialog?.type==='details'?'Details':origin;
+  }
+  closeFan();
+  closeDialog(false);
+  Object.assign(state,next);
+  refresh();
+  if(!onMap()){
+    entry.scrollTop=0;
+    entry.focus({preventScroll:true});
+  }
+  if(!record('map',!replace))parentLabel=null;
+  if(onMap()){
+    $('#goBack').focus({preventScroll:true});
+    maybeGuide();
+  }
+  say(onMap()?mapNames[state.mode]:document.title);
+}
+function openMap(mode,root,all=false){
+  const n=item(root)||(mode==='genre'?genresByShelf[state.shelf][0]:item(state.work));
+  navigate({screen:'map',mode,selected:n.id,browse:all&&mode!=='tree',via:null,
+    work:n.kind?state.work:n.id,resume:false,look:mode==='tree'&&state.look===2?lastSharedLook:state.look});
+}
+function openEntry(screen,work=state.work,shelf=state.shelf){
+  if(screen===state.screen&&work===state.work&&shelf===state.shelf)return;
+  navigate({screen,work,shelf,browse:false});
+}
 // A temporary, inert copy lets the old columns recede while the focused
 // map reclaims their space. It never becomes a second interactive map.
 function depart(){
-  if(!mega()||!phone()||reducedMotion.matches||!Element.prototype.animate)return;
+  if(!hasOverview()||!phone()||reducedMotion.matches||!Element.prototype.animate)return;
   $('.departing',plot)?.remove();
   const shadow=world.cloneNode(true);
   shadow.removeAttribute('id');
@@ -347,13 +561,20 @@ function depart(){
   motion.onfinish=motion.oncancel=()=>shadow.remove();
 }
 function deselect(){
-  if(!mega()||browsing())return;
+  if(!onMap()||!hasOverview()||browsing())return;
   depart();
   state.browse=true;
+  state.resume=true;
   refresh();
   record();
-  if(!reducedMotion.matches)world.animate([{opacity:.1,scale:'.94'},{opacity:1,scale:'1'}],{duration:270,easing:'ease-out'});
-  say('Selection cleared. All five shelves are visible. Select a work to explore its links.');
+  // Keep the pan/zoom layer stable when the overview replaces a focused
+  // branch. Animate the new covers without scaling their hit targets.
+  if(!reducedMotion.matches){
+    $$('.group-tile .print-wrap,.catalog-stack .stack-mark',world).forEach(el=>{
+      el.animate([{opacity:.25,scale:'.87'},{opacity:1,scale:'1'}],{duration:240,easing:'ease-out'});
+    });
+  }
+  say(genre()?'Selection cleared. All groups are visible.':'Selection cleared. All five shelves are visible. Select a work to explore its links.');
 }
 function animateChoice(origin){
   if(reducedMotion.matches||!Element.prototype.animate)return;
@@ -376,35 +597,29 @@ function focusNode(n=active()){
 function selectWork(n,btn,keyboard=false){
   if(!n)return;
   const same=!browsing()&&n===active(),fromMap=btn&&world.contains(btn);
-  if(same&&fromMap)return showDetails();
+  if(same&&(fromMap||fan.contains(btn)))return showDetails();
   const origin=btn&&(fromMap||fan.contains(btn))?btn.getBoundingClientRect():null;
   closeFan();
   closeDialog(false);
   if(same){focusNode();return}
-  if(!mega()&&treeEntry?.selected===n.id&&treeEntry.look===state.look)return returnToMap();
-  const before=snapshot(),first=!mega()&&!treeEntry;
-  if(first){record();treeEntry=before}
   depart();
-  state.via=!browsing()&&edgeBetween(active(),n)?state.selected:null;
+  state.via=!browsing()&&isRelated(active(),n)?state.selected:null;
   state.selected=n.id;
   state.browse=false;
-  if(first)nativeParent=true;
   refresh();
-  if(!record('map',first))nativeParent=false;
+  record();
   animateChoice(origin);
   if(keyboard)focusNode(n);
   const {up,down}=selection();
-  say(titleOf(n)+'. '+up.length+' sources, '+down.length+' inspired works. Select again for details.');
+  const count=genre()?up.length+' roots, '+down.length+' branches':up.length+' sources, '+down.length+' inspired works';
+  say(titleOf(n)+'. '+count+'. Select again for details.');
 }
-function returnToMap(){
-  const target=mega()?megaEntry:treeEntry;
-  if(!target)return;
-  if(nativeParent&&history.state?.page==='map'){history.back();return}
-  if(mega())megaEntry=null;
-  else treeEntry=null;
-  Object.assign(state,target);
-  refresh({reset:false,pages:false});
-  record();
+function returnToOrigin(){
+  if(parentLabel){history.back();return}
+  if(!onMap())return;
+  // Direct links have no in-prototype predecessor. Return to their natural entry.
+  if(mega())navigate({screen:browsing()?'you':'work',work:active().id},true);
+  else navigate({screen:'library',shelf:active().shelf,layout:'grouped'},true);
 }
 function back(){
   if(!fan.hidden)return closeFan(true);
@@ -416,7 +631,7 @@ function back(){
     }
     closeDialog();return;
   }
-  returnToMap();
+  returnToOrigin();
 }
 function changeView(key,value){
   if(state[key]===value||key==='look'&&value===2&&!orbitAvailable())return;
@@ -426,44 +641,40 @@ function changeView(key,value){
   }
   if(key==='frame'){
     state.frame=value;
+    const scroll=entry.scrollTop;
     refresh({pages:false});
+    entry.scrollTop=scroll;
     if(dialog?.type==='guide')showGuide(dialog.step);
     saveMap();return;
   }
   if(dialog?.type==='guide')finishGuide();
   closeDialog(false);
-  const entering=key==='mode'&&value==='mega';
-  if(entering){
-    record();
-    megaEntry=snapshot();
-    nativeParent=true;
-  }
-  if(key==='mode'&&value==='tree'){
-    // Explicit mode changes keep the highlighted work. Back restores the entry instead.
-    const destination=state.look===2?lastSharedLook:state.look;
-    const same=megaEntry?.selected===state.selected&&megaEntry.look===destination;
-    if(same&&nativeParent){history.back();return}
-    if(!same)treeEntry=megaEntry;
-    megaEntry=null;
-  }
   state[key]=value;
   refresh();
-  if(!record('map',entering))nativeParent=false;
-  if(key==='look'||key==='mode')maybeGuide();
+  record();
+  if(key==='look')maybeGuide();
 }
-window.addEventListener('popstate',e=>{
-  const saved=e.state;
-  if(!saved?.treePreview)return;
+function restoreVisit(saved){
   closeDialog(false);
-  ({treeEntry,megaEntry,nativeParent}=saved);
+  closeFan();
+  parentLabel=saved.parentLabel;
   Object.assign(state,saved.map);
   refresh({reset:false,pages:false});
+  if(!onMap()){
+    entry.scrollTop=saved.scroll;
+    $$('.work-row',entry).forEach((row,i)=>{row.scrollLeft=saved.rows?.[i]||0});
+    entry.focus({preventScroll:true});
+    return;
+  }
   if(saved.page==='art')showArt(false);
   else if(saved.page==='details')showDetails(false);
-  else {
+  else{
     if(state.look!==saved.map.look)saveMap();
-    say(lookNames[state.look]+', '+(browsing()?'All shelves':titleOf(active())));
+    say(lookNames[state.look]+', '+(browsing()?'Overview':titleOf(active())));
   }
+}
+window.addEventListener('popstate',e=>{
+  if(e.state?.treePreview===4)restoreVisit(e.state);
 });
 /* Search and the two reading surfaces. */
 
@@ -481,6 +692,7 @@ function enterDialog(type,markup,focus){
   }
   layer.hidden=false;
   shell.inert=true;
+  entry.inert=true;
   $('.mast').inert=true;
   layer.dataset.type=type;
   layer.innerHTML=markup;
@@ -492,6 +704,7 @@ function closeDialog(restore=true){
   layer.hidden=true;
   layer.replaceChildren();
   shell.inert=false;
+  entry.inert=false;
   $('.mast').inert=false;
   dialog=null;
   clearHover();
@@ -525,7 +738,31 @@ function reviewLink(action){
   if(open)$('#review-options').scrollIntoView({block:'nearest'});
   if(action!=='toggle')say(decisions.get(edge)||'Decision cleared');
 }
+function genreDetails(push){
+  const n=active(),cover=n.representative;
+  if(push){record();record('details',true)}
+  dialog={type:'details',n};
+  const section=(title,list,works=false)=>list.length?`<section class="connections">
+    <h3>${title}<span class="mono">${list.length}</span></h3>
+    ${list.map(m=>listRow(m,(works?'data-work':'data-next')+'="'+m.id+'"',false,m.id===state.via)).join('')}
+  </section>`:'';
+  enterDialog('inspector',`<section class="panel" role="dialog" aria-modal="true" aria-labelledby="detail-title" tabindex="-1">
+    <div class="panel-top"><button class="prev-item" data-action="close">${icon('back')}Back to Genre Tree</button>${closeBtn()}</div>
+    <div class="panel-content">
+      <div class="item-head">
+        <button class="inspect-art" data-action="art" aria-label="Open artwork for ${nameOf(cover)}">${print(n)}<span>${icon('expand')}</span></button>
+        <div>${eyebrow(n)}<h2 id="detail-title">${esc(n.title)}</h2><p class="byline">${esc(creditLine(n))}</p></div>
+      </div>
+      <p class="return-hint">Cover · ${esc(cover.title)} · ${esc(cover.creator)}</p>
+      <div class="genre-first"><span class="mono">First in your library</span>
+        <button data-work="${n.members[0].id}"><strong>${esc(n.members[0].title)}</strong>${n.year} ${icon('right')}</button>
+      </div>
+      ${section('Roots',n.up)}${section('Branches',n.down)}${section('In your library',n.members,true)}
+    </div>
+  </section>`);
+}
 function showDetails(push=true){
+  if(genre())return genreDetails(push);
   const n=active(),via=item(state.via);
   const {up,down,linked}=selection();
   const edge=edgeBetween(n,linked.has(via)?via:[...linked][0]);
@@ -541,13 +778,14 @@ function showDetails(push=true){
         <div>${eyebrow(n)}<h2 id="detail-title">${esc(n.title)}</h2><p class="byline">${esc(creditLine(n))}</p></div>
       </div>
       <p class="return-hint">${mega()?'All shelves':shelves[n.shelf]+' only'} · ${phone()?'Tap':'Click'} the cover to enlarge it or the background to return.</p>
+      <button class="inspect-work" data-work="${n.id}">${icon('details')}Work details ${icon('right')}</button>
       ${why}
       ${side(up,'Influenced by')}${side(down,'Inspired works')}
     </div>
   </section>`);
 }
 function showArt(push=true){
-  const n=active();
+  const n=active().representative||active();
   if(push)record('art',true);
   dialog={type:'art',n};
   const domain=new URL(n.source).hostname;
@@ -564,22 +802,35 @@ function showArt(push=true){
   </section>`);
 }
 // Searching another shelf changes the root, never the scope of its links.
-function showPicker(shelf='all'){
-  dialog={type:'find',shelf};
-  const choices=['all',...order].map(k=>`<button data-search-filter="${k}" class="shelf-${k}">${k==='all'?'All':'<span class="spot"></span>'+shelves[k]}</button>`).join('');
-  enterDialog('picker',`<section class="panel picker" role="dialog" aria-modal="true" aria-label="Find a title" tabindex="-1">
-    <div class="panel-top"><label class="search-box">${icon('search')}<input id="query" type="search" placeholder="Title, creator, shelf or year" aria-label="Search catalog" autocomplete="off" autocapitalize="off" spellcheck="false"></label>${closeBtn()}</div>
-    <div class="search-filters" role="group" aria-label="Filter search by shelf">${choices}</div>
+function showPicker(filter='all'){
+  const tagSearch=genre();
+  const filters=tagSearch?kinds:order;
+  const source=tagSearch?genresByShelf[active().shelf].slice().sort((a,b)=>a.title.localeCompare(b.title,'en')):allTitles;
+  dialog={type:'find',filter:filters.includes(filter)?filter:'all'};
+  const choices=['all',...filters].map(k=>{
+    const label=tagSearch?icon(k)+kindNames[k]:'<span class="spot"></span>'+shelves[k];
+    return `<button data-search-filter="${k}" class="${tagSearch?shelfOf(active()):'shelf-'+k}">${k==='all'?'All':label}</button>`;
+  }).join('');
+  const label=tagSearch?'Find a group':'Find a title';
+  enterDialog('picker',`<section class="panel picker" role="dialog" aria-modal="true" aria-label="${label}" tabindex="-1">
+    <div class="panel-top"><label class="search-box">${icon('search')}<input id="query" type="search" placeholder="${tagSearch?'Group, work or creator':'Title, creator, shelf or year'}" aria-label="${label}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>${closeBtn()}</div>
+    <div class="search-filters" role="group" aria-label="Filter search by ${tagSearch?'group type':'shelf'}">${choices}</div>
     <div class="results"></div></section>`,'#query');
   const input=$('#query'),results=$('.results',layer);
   input.oninput=()=>{
     const q=clean(input.value),parts=q.split(' ');
-    const hits=allTitles.filter(n=>(dialog.shelf==='all'||dialog.shelf===n.shelf)&&
-      parts.every(word=>clean([n.title,n.creator,shelves[n.shelf],n.year].join(' ')).includes(word)));
+    const hits=source.filter(n=>{
+      if(dialog.filter!=='all'&&dialog.filter!==(n.kind||n.shelf))return false;
+      const fields=[n.title,n.creator,categoryName(n),n.year];
+      if(n.kind)fields.push(...n.members.map(m=>m.title+' '+m.creator+' '+m.year));
+      const text=clean(fields.join(' '));
+      return parts.every(word=>text.includes(word));
+    });
     if(q)hits.sort((a,b)=>Number(clean(b.title).startsWith(q))-Number(clean(a.title).startsWith(q)));
-    $$('[data-search-filter]',layer).forEach(el=>el.setAttribute('aria-pressed',el.dataset.searchFilter===dialog.shelf));
-    results.innerHTML=`<p class="list-label mono" role="status">${hits.length} ${hits.length===1?'title':'titles'} · ${mega()?'All connections':'Same-shelf links'}</p>`+
-      (hits.length?hits.map(n=>listRow(n,'data-next="'+n.id+'"',true)).join(''):'<p class="nothing">No matches. Try another title, creator or year.</p>');
+    $$('[data-search-filter]',layer).forEach(el=>el.setAttribute('aria-pressed',el.dataset.searchFilter===dialog.filter));
+    const scope=tagSearch?shelves[active().shelf]:mega()?'All connections':'Same-shelf links';
+    results.innerHTML=`<p class="list-label mono" role="status">${hits.length} ${tagSearch?'group':'title'}${hits.length===1?'':'s'} · ${scope}</p>`+
+      (hits.length?hits.map(n=>listRow(n,'data-next="'+n.id+'"',true)).join(''):'<p class="nothing">No matches. Try another search.</p>');
     results.scrollTop=0;
   };
   input.oninput();
@@ -614,7 +865,7 @@ function fanPage(page=0,focus=false){
   const start=spread.page*limit;
   const items=list.slice(start,start+limit);
   const {n,linked}=selection();
-  const arrow=(step,key)=>`<button data-turn="${step}" aria-label="${step<0?'Previous':'Next'} works">${icon(key)}</button>`;
+  const arrow=(step,key)=>`<button data-turn="${step}" aria-label="${step<0?'Previous':'Next'} ${genre()?'groups':'works'}">${icon(key)}</button>`;
   const nav=pages<2?'':`${arrow(-1,'left')}<span class="mono">${spread.page+1} / ${pages}</span>${arrow(1,'right')}`;
   fan.hidden=false;
   fan.style.width=px(Math.max(300,Math.min(limit*118+30,fan.parentNode.clientWidth-12)));
@@ -622,10 +873,10 @@ function fanPage(page=0,focus=false){
     <div class="fan-cards">${items.map((m,i)=>{
       const turn=(i-(items.length-1)*.5)*Math.min(7,22/items.length);
       const bright=!n||n===m||linked.has(m);
-      const role=n===m?'Selected':linked.has(m)?n.up.includes(m)?'Source':'Inspired':n?'Other release':shelves[m.shelf];
+      const role=m.kind?categoryName(m):n===m?'Selected':linked.has(m)?n.up.includes(m)?'Source':'Inspired':n?'Other release':shelves[m.shelf];
       return `<button class="fan-card ${shelfOf(m)} ${bright?'':'muted'}" data-next="${m.id}" style="--tilt:${turn}deg;--lift:${px(Math.abs(turn)*.75)}" aria-label="${role}. ${nameOf(m)}">
         <span class="fan-art">${bright?print(m):mutedIcon(m)}</span>
-        <span class="fan-meta">${shelves[m.shelf]} · ${m.year}</span>
+        <span class="fan-meta">${categoryName(m)} · ${m.year}</span>
         <strong>${esc(m.title)}</strong><small class="truncate">${esc(m.creator)}</small>
       </button>`;
     }).join('')}</div>
@@ -703,14 +954,14 @@ function stackMark(list,art=false){
 function stackButton(list,label,x,y,w,h,context='',cls='',art=false){
   if(!list.length)return '';
   const id=registerGroup(list,label,context);
-  return `<button class="placed stack-button ${cls}" style="${loc(x,y,w,h)}" data-group="${id}" aria-label="Fan out ${esc(label)}, ${list.length} titles">${stackMark(list,art)}</button>`;
+  return `<button class="placed stack-button ${cls}" style="${loc(x,y,w,h)}" data-group="${id}" aria-label="Fan out ${esc(label)}, ${list.length} ${genre()?'groups':'titles'}">${stackMark(list,art)}</button>`;
 }
 
 /* Three short, replayable cards per view and mode. No analytics or server state. */
 const seen=new Set();
 const tourKey=()=>'cs.tree-guide.v3.'+state.look+'.'+state.mode;
 function maybeGuide(force=false){
-  if(dialog||params.get('tour')==='0')return;
+  if(!onMap()||dialog||params.get('tour')==='0')return;
   let prior=seen.has(tourKey());
   try{prior=prior||localStorage.getItem(tourKey())==='seen'}catch{}
   if(force||!prior)showGuide(0);
@@ -725,6 +976,23 @@ function slides(){
   const vertical=phone(), full=mega();
   const source=vertical?'above':'on the left',effect=vertical?'below':'on the right';
   const action=vertical?'Tap':'Click';
+  if(genre()){
+    const view={
+      1:'One cover stands for a genre, subgenre or scene. Read each row from left to right by its first release in your library.',
+      2:'From the inside out, rings hold genres, subgenres and scenes. Pause the outer groups or zoom in for a closer look.',
+      3:'Follow the lines '+(vertical?'down':'from left to right')+'. Each line is a type of group, ordered by first release in your library.',
+      4:'Read down the genre, subgenre and scene columns. The date is the earliest release in your library.'
+    }[state.look];
+    const explore=state.look===2?'Other groups orbit as icons. Hover for their names.':
+      (vertical?'Tap a stack and swipe through the fan.':'Hover over a stack to fan out its groups.');
+    const directions=state.look===4?'Roots sit on the upper shelf, branches below.':
+      'Roots sit '+source+', branches '+effect+'.';
+    return [
+      ['Read the '+shelves[active().shelf]+' shelf',view],
+      ['Follow a branch',action+' a group to focus. '+directions+' '+explore],
+      ['See the works inside',action+' the selected cover again for the group’s works and connections. Show all brings every group back.']
+    ];
+  }
   const first={
     1:`Sources sit ${source}. Works they inspired sit ${effect}. Follow a thread to a cover.`,
     2:'The middle planet is selected. Sources sit on the left, inspired works on the right. Pause the outer rings whenever you like.',
@@ -732,7 +1000,7 @@ function slides(){
     4:full?(vertical?'Years run down each shelf. Select Dune and only Books and Film stay in view. Tap empty space to bring the other shelves back.':'Each column is a shelf. Years run down. Look for the outlined selection and the covers connected to it.'):
       'Read each row in release order. The top row holds sources, the bottom row holds works the selection inspired.'
   };
-  const scope=full?'Mega Tree connects all five shelves.':'Influence Tree stays on one shelf. Switch to Mega Tree for cross-media links.';
+  const scope=full?'Mega Tree connects all five shelves.':'Influence Tree stays on one shelf. Open Mega Tree from work details to cross shelves.';
   const second=full?'Covers are direct links. Muted icons are other releases. ':'Each cover is a direct link. ';
   const fanText=vertical?'Tap the stacked cards to spread them out. Swipe to see more.':'Hover over the stacked cards, then move across the fan to preview each work.';
   const reset=full?' Use Show all or '+action.toLowerCase()+' empty space to restore every shelf.':' In details, open the artwork or '+action.toLowerCase()+' the background to return.';
@@ -752,13 +1020,28 @@ function shelfDemo(){
   }).join('');
   return `<div class="demo focus-demo" aria-hidden="true">${labels}</div>`;
 }
+function genreDemo(){
+  const vertical=state.look===4||state.look===3&&phone();
+  const list=genresByShelf[active().shelf];
+  const rows=kinds.map(kind=>{
+    const groups=list.filter(m=>m.kind===kind).sort(timeOrder);
+    const sample=[groups[0],groups[Math.floor(groups.length/2)],groups.at(-1)];
+    return `<span class="demo-route">
+      <strong>${icon(kind)}${kindNames[kind]}</strong>
+      ${sample.map((m,i)=>`<span class="demo-stop" style="--delay:${i*.34}s">${print(m)}<small>${m.year}</small></span>`).join('')}
+    </span>`;
+  });
+  return `<div aria-hidden="true" class="demo tag-demo ${shelfOf(active())} ${vertical?'columns':''}">${rows.join('')}</div>`;
+}
 function guidePicture(step){
+  if(step===0&&genre()&&state.look!==2)return genreDemo();
   if(step===0&&state.look===4&&mega()&&phone())return shelfDemo();
-  const samples=(mega()?['books/do-androids-dream-of-electric-sheep','movies/blade-runner','games/cyberpunk-2077']:['movies/metropolis','movies/blade-runner','movies/ex-machina']).map(item);
+  const tag=genre()&&genresByShelf[active().shelf].find(g=>g.up.length&&g.down.length);
+  const samples=genre()?[tag.up[0],tag,tag.down[0]]:(mega()?['books/do-androids-dream-of-electric-sheep','movies/blade-runner','games/cyberpunk-2077']:['movies/metropolis','movies/blade-runner','movies/ex-machina']).map(item);
   const orbit=state.look===2,shelf=state.look===4;
-  if(step===2)return `<div aria-hidden="true" class="demo tap-demo">${print(samples[1])}<b>${icon('focus')}</b>${icon('arrow')}<div>${print(samples[1])}${icon('expand')}</div></div>`;
+  if(step===2)return `<div aria-hidden="true" class="demo tap-demo ${shelfOf(samples[1])}">${print(samples[1])}<b>${icon('focus')}</b>${icon('arrow')}<div>${print(samples[1])}${icon('expand')}</div></div>`;
   if(step===1&&!orbit){
-    const group=mega()?[samples[0],item('movies/ex-machina'),samples[2]]:[samples[0],item('movies/alien')];
+    const group=genre()?samples:mega()?[samples[0],item('movies/ex-machina'),samples[2]]:[samples[0],item('movies/alien')];
     return `<div aria-hidden="true" class="demo fan-demo">
       <div class="stack-demo">${stackMark(group,true)}<b>${icon('pile')}</b></div>${icon('arrow')}
       <div class="preview-demo">${group.map((m,i)=>`<div class="${shelfOf(m)}" style="--angle:${(i-(group.length-1)*.5)*11}deg;--index:${i}">${print(m)}<small>${m.year}</small></div>`).join('')}</div>
@@ -769,7 +1052,7 @@ function guidePicture(step){
   const positions=shelf&&mega()?[[50,18],[70,50],[30,82]]:shelf&&!phone()?[[70,22],[26,50],[70,78]]:vertical?[[50,18],[50,50],[50,82]]:[[18,50],[50,50],[82,50]];
   let lines='';
   if(shelf){
-    const cols=mega()?order:['movies'];
+    const cols=mega()?order:[samples[1].shelf];
     lines+=cols.map((s,i)=>`<rect class="shelf-${s}" x="${(i*100/cols.length)+1}" y="0" width="${100/cols.length-2}" height="100" fill="var(--shelf)" opacity=".095"/>`).join('');
     lines+=mega()||phone()?'<path d="M0 34H100M0 66H100" stroke="var(--line2)" stroke-dasharray="3 5"/>':'<path d="M46 0V100M46 50H100" stroke="var(--line2)"/>';
   }else if(orbit){
@@ -781,10 +1064,10 @@ function guidePicture(step){
     lines+=`<path d="M${positions[0].join(' ')}L50 50" stroke="var(--${samples[0].shelf})" stroke-dasharray="4 4"/><path d="M50 50L${positions[2].join(' ')}" stroke="var(--${samples[2].shelf})"/>`;
   }
   let art=samples.map((m,i)=>{
-    const role=mega()?shelves[m.shelf]:['Source','Selected','Inspired'][i];
+    const role=genre()?categoryName(m):mega()?shelves[m.shelf]:['Source','Selected','Inspired'][i];
     return `<span class="example ${shelfOf(m)} ${i===1?'example-main':'demo-link'}" style="left:${positions[i][0]}%;top:${positions[i][1]}%">${print(m)}<b>${m.year}</b><em>${role}</em></span>`;
   }).join('');
-  if(step===1&&orbit)art+=order.map((s,i)=>`<span class="demo-orb" style="--start:${i*20}%">${mutedIcon(nodes.find(m=>m.shelf===s))}</span>`).join('');
+  if(step===1&&orbit)art+=(genre()?samples:order).map((s,i)=>`<span class="demo-orb" style="--start:${i*20}%">${mutedIcon(genre()?s:nodes.find(m=>m.shelf===s))}</span>`).join('');
   return `<div aria-hidden="true" class="demo ${orbit?'round':''} ${vertical?'upright':''} ${shelf?'demo-shelf':''}"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>${art}</div>`;
 }
 function showGuide(step=0){
@@ -792,7 +1075,7 @@ function showGuide(step=0){
   dialog={type:'guide',step};
   const dots=[0,1,2].map(i=>`<button class="page-dot" data-slide="${i}" aria-label="Slide ${i+1}" aria-pressed="${step===i}"></button>`).join('');
   enterDialog('guide',`<section class="panel walkthrough" role="dialog" aria-modal="true" aria-labelledby="explanation" aria-describedby="guide-copy" tabindex="-1">
-    <header class="panel-top"><p class="mono">${lookNames[state.look]} · ${mega()?'Mega Tree':'Influence Tree'}</p>${closeBtn()}</header>
+    <header class="panel-top"><p class="mono">${lookNames[state.look]} · ${mapNames[state.mode]}</p>${closeBtn()}</header>
     ${guidePicture(step)}
     <div class="instruction"><h2 id="explanation">${esc(heading)}</h2><p id="guide-copy">${esc(copy)}</p></div>
     <footer><button class="skip" ${step?'data-slide="'+(step-1)+'"':'data-action="close"'}>${step?'Previous':'Skip'}</button>
@@ -800,6 +1083,103 @@ function showGuide(step=0){
       <button class="continue" ${step===2?'data-action="close"':'data-slide="'+(step+1)+'"'}>${step===2?'Got it':'Next '+icon('arrow')}</button>
     </footer>
   </section>`);
+}
+
+/* Group overviews keep the three tag types distinct. Bucket only adjacent
+   first-release years, keeping a whole year in one stop. Each visible cover
+   can be selected directly. A stack also has a separate fan control. */
+function yearBuckets(list,limit){
+  const years=[...new Set(list.map(m=>m.year))];
+  const bins=years.map(year=>list.filter(m=>m.year===year));
+  while(bins.length>limit){
+    let index=0,cost=Infinity;
+    for(let i=0;i<bins.length-1;i++){
+      const a=bins[i],b=bins[i+1];
+      const score=(a.length+b.length)*3+Math.sqrt(+b.at(-1).year-+a[0].year);
+      if(score<cost){cost=score;index=i}
+    }
+    bins.splice(index,2,[...bins[index],...bins[index+1]]);
+  }
+  return bins;
+}
+function typeHead(list,kind,x,y,w,h){
+  const name=kindNames[kind]+'s';
+  const id=registerGroup(list,name,'First release in your library · '+spanYear(list));
+  return `<button class="placed type-head ${shelfOf(list[0])}" style="${loc(x,y,w,h)}" data-group="${id}" aria-label="Fan out ${name.toLowerCase()}">
+    ${icon(kind)}${name}${icon('caret')}</button>`;
+}
+function groupTile(list,x,y,w,h,year=false){
+  if(!list.length)return '';
+  const n=list[0],stack=list.length>1;
+  const date=year&&h>=105;
+  const rows=h>=63?2:1;
+  const size=clamp(10,Math.min(h*.12,w*.12),15);
+  const textH=rows*size*1.16+(date?17:0)+8;
+  const ph=Math.max(20,Math.min(h-textH,(w-(stack?23:7))/(n.shelf==='music'?1:.69),148));
+  const pw=artWidth(n,ph);
+  const height=ph+textH;
+  const style=loc(x,y,w,height)+`--poster-w:${px(pw)};--poster-h:${px(ph)};--fs:${px(size)};--rows:${rows};`;
+  const extra=stack?print(list.at(-1),'underprint'):'';
+  let html=nodeButton(n,'group-tile'+(stack?' layered':''),style,
+    `<span class="print-wrap">${extra}${print(n)}</span><strong>${esc(n.title)}</strong>${date?'<small class="mono">'+n.year+'</small>':''}`,true);
+  if(stack){
+    const label=kindNames[n.kind]+'s · '+spanYear(list);
+    const d=phone()?25:23;
+    html+=cornerFan(list,label,x+Math.max(d*.83,pw*.47),y-height/2+d*.33,d,'First release in your library','tag-fan');
+  }
+  return html;
+}
+function genreOverview({w,h,cx,compact,list}){
+  const type=k=>list.filter(g=>g.kind===k);
+  const paper=state.look===1,signal=state.look===3;
+  let html='',lines='';
+  if(paper){
+    const pitch=h/kinds.length;
+    const header=compact?30:34;
+    const limit=clamp(3,Math.floor((w-10)/(compact?90:143)),9);
+    kinds.forEach((k,i)=>{
+      const lane=type(k);
+      const bins=yearBuckets(lane,limit);
+      const start=i*pitch,step=Math.min((w-12)/bins.length,compact?151:242);
+      html+=place('tag-rule',cx,start+header/2,w-36,1,'');
+      html+=typeHead(lane,k,cx,start+header/2,compact?126:157,header);
+      bins.forEach((batch,j)=>{
+        const x=cx+(j-(bins.length-1)*.5)*step;
+        html+=groupTile(batch,x,start+(pitch+header)*.5,step-6,pitch-header-10,true);
+      });
+    });
+    return html;
+  }
+  const vertical=compact||!signal;
+  const length=vertical?h:w,across=vertical?w:h;
+  const head=vertical?38:126,axis=vertical?(compact?38:79):36;
+  const count=clamp(3,Math.floor((length-head)/(compact?95:vertical?108:153)),8);
+  const bins=yearBuckets(list,count);
+  const gap=(length-head-4)/bins.length,pitch=(across-axis-4)/kinds.length;
+  const point=(t,r)=>vertical?[r,t]:[t,r];
+  const xy=(t,r)=>point(t,r).join(' ');
+  const cls=shelfOf(list[0]);
+  bins.forEach((batch,i)=>{
+    const t=head+gap*(i+.5);
+    const label=vertical&&compact&&batch[0].year!==batch.at(-1).year?
+      batch[0].year+'<br>–<br>'+batch.at(-1).year:shortYears(batch);
+    html+=place('tag-year mono',...point(t,axis*.5),vertical?axis:gap,null,label);
+    if(signal)lines+=`<path class="tag-guide" d="M${xy(t,axis)}L${xy(t,across-8)}"/>`;
+    else html+=place('shelf-board '+cls,axis+(across-axis)*.5,t+gap*.5-6,across-axis-9,5,'');
+  });
+  kinds.forEach((k,i)=>{
+    const lane=axis+pitch*(i+.5);
+    html+=typeHead(type(k),k,...point(head/2,lane),vertical?pitch-2:head-4,34);
+    if(signal)lines+=`<path class="tag-route ${cls}" d="M${xy(head+2,lane)}L${xy(length-8,lane)}"/>`;
+    else html+=place('tag-column '+cls,lane,head+(length-head)/2,pitch-6,length-head,'');
+    bins.forEach((batch,j)=>{
+      const group=batch.filter(g=>g.kind===k);
+      const t=head+gap*(j+.5);
+      if(group.length)html+=groupTile(group,...point(t,lane),(vertical?pitch:gap)-8,(vertical?gap:pitch)-(signal?9:16));
+      else if(signal)lines+=`<circle class="tag-marker ${cls}" cx="${point(t,lane)[0]}" cy="${point(t,lane)[1]}" r="4"/>`;
+    });
+  });
+  return svg(lines)+html;
 }
 
 /* Paper Trail: a spread of title cards. All siblings stay in catalog year order. */
@@ -970,7 +1350,9 @@ function journalCard(n,x,y,width,height,small,hideText=false){
 function selectedCard(n,x,y,w,h,inline=false){
   const cls='selected-card'+(inline?' inline':'');
   const titleWidth=inline?w-artWidth(n,h-10)-40:w-14;
-  const {size,lines}=typeFit(n.title,titleWidth,inline?22:28,inline?13:16,inline?2:3);
+  // Long compound tags can break at a hyphen even if the label has no spaces.
+  const title=n.kind?n.title.replaceAll('-','- '):n.title;
+  const {size,lines}=typeFit(title,titleWidth,inline?22:n.kind?25:28,inline?13:16,inline?2:3);
   const ah=inline?Math.min(h-10,w*.425/(n.shelf==='music'?1:.69)):Math.max(56,Math.min(h-72-size*Math.min(4,lines)*1.07,w*(n.shelf==='music' ? .94:1.32),350));
   const card=nodeButton(n,cls,loc(x,y,w,h)+`--poster-w:${px(artWidth(n,ah))};--poster-h:${px(ah)};`,
     `<span class="print-wrap">${print(n)}</span><span class="selection-meta">${eyebrow(n)}
@@ -1081,13 +1463,16 @@ function drawOrbit({w,h,cx,cy,n,up,down,linked,list}){
   const rx=w*.243,ry=h*.267;
   const center=linked.size?Math.min(rx*1.08,ry*.86,176):Math.min(rx*1.33,ry,196);
   let lines='',html='';
-  order.forEach((s,index)=>{
-    const others=list.filter(m=>m.shelf===s&&m!==n&&!linked.has(m));
-    const t=index/(order.length-1);
+  const rings=genre()?kinds:order;
+  rings.forEach((key,index)=>{
+    const s=genre()?active().shelf:key;
+    const others=list.filter(m=>(genre()?m.kind:m.shelf)===key&&m!==n&&!linked.has(m));
+    const t=index/(rings.length-1);
     const a=w*(n ? .347+.126*t:.17+.288*t),b=h*(n ? .353+.118*t:.176+.28*t);
     lines+=track(cx,cy,a,b,'outer','shelf-'+s);
     const path=`path('M${cx} ${cy-b}a${a} ${b} 0 1 1 0 ${b*2}a${a} ${b} 0 1 1 0 ${-b*2}Z')`;
-    const diameter=n?clamp(10,Math.min(w*.126,h*.118)*.204,22):clamp(20,h*.054,46);
+    const diameter=genre()?(n?clamp(16,h*.041,31):clamp(36,h*.094,74)):
+      n?clamp(10,Math.min(w*.126,h*.118)*.204,22):clamp(20,h*.054,46);
     others.forEach((m,i)=>{
       const phase=(i+(index*.31)%1)/others.length;
       const {x,y}=orbitPoint(cx,cy,a,b,phase*360);
@@ -1097,7 +1482,7 @@ function drawOrbit({w,h,cx,cy,n,up,down,linked,list}){
     });
   });
   if(!n)return svg(lines)+html+place('orbit-empty',cx,cy,Math.min(w*.26,290),null,
-    `<strong>All shelves</strong><button data-action="find">${icon('search')}Find a title</button>`);
+    `<strong>${genre()?shelves[active().shelf]:'All shelves'}</strong><button data-action="find">${icon('search')}${genre()?'Find a group':'Find a title'}</button>`);
   lines+=track(cx,cy,rx,ry,'near-track');
   [up,down].forEach((list,side)=>{
     if(!list.length)return;
@@ -1402,19 +1787,20 @@ function infoTile(m,x,y,w,h,cls=''){
   const style=loc(x,y,w,h)+`--poster-w:${px(pw)};--poster-h:${px(ph)};--fs:${px(fs)};--pad:${px(pad)};--rows:${lines};`;
   return nodeButton(m,`info-tile ${cls} ${tight?'tight':''} ${roomy?'roomy':''}`,style,
     `<span class="print-wrap">${print(m)}</span><span class="tile-info">
-      <span class="tile-year mono">${m.year}${w>240?' · '+shelves[m.shelf]:''}</span>
+      <span class="tile-year mono">${m.year}${w>240?' · '+categoryName(m):''}</span>
       <strong>${esc(m.title)}</strong><span class="tile-credit">${esc(credit)}</span></span>`,true);
 }
 function portrait(m,x,y,w,h,cls=''){
   const narrow=w<102||h<130;
   const showCreator=!narrow&&h>=167;
-  const textH=h<82?17:showCreator?73:narrow?49:56;
+  const shortTag=m.kind&&h<82;
+  const textH=shortTag?29:h<82?17:showCreator?73:narrow?49:56;
   const ph=Math.max(21,Math.min(h-textH,(w-9)/(m.shelf==='music'?1:.69)));
   const pw=artWidth(m,ph);
   const fs=typeFit(m.title,w-5,clamp(11,w*.09,18),narrow?10:12,2,'Inter').size;
   const style=loc(x,y,w,ph+textH)+`--poster-w:${px(pw)};--poster-h:${px(ph)};--fs:${px(fs)};`;
   return nodeButton(m,'portrait '+cls,style,`<span class="print-wrap">${print(m)}</span>
-    <span class="tile-year mono">${m.year}</span>${h>=82?'<strong>'+esc(m.title)+'</strong>':''}
+    ${shortTag?'':'<span class="tile-year mono">'+m.year+'</span>'}${h>=82||shortTag?'<strong>'+esc(m.title)+'</strong>':''}
     ${showCreator?'<span class="tile-credit truncate">'+esc(!phone()&&w>175?creditLine(m):m.creator)+'</span>':''}`,true);
 }
 
@@ -1796,7 +2182,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('a'))return;
   const btn=e.target.closest('button')||nearbyStop(e);
   if(!btn){
-    if(mega()&&plot.contains(e.target)&&layer.hidden)return deselect();
+    if(hasOverview()&&plot.contains(e.target)&&layer.hidden)return deselect();
     if(dialog?.type==='details'&&layer.contains(e.target)&&!window.getSelection()?.toString())back();
     return;
   }
@@ -1804,12 +2190,23 @@ document.addEventListener('click',e=>{
   const d=btn.dataset;
   if(d.slide!==undefined)return showGuide(+d.slide);
   if(d.look)return changeView('look',+d.look);
-  if(d.mode)return changeView('mode',d.mode);
+  if(d.destination)return openEntry(d.destination);
+  if(d.tree)return openMap(d.tree,d.root,d.all==='1');
+  if(d.work)return openEntry('work',d.work);
+  if(d.kind)return showPicker(d.kind);
+  if(d.library&&state.screen!=='library')return openEntry('library',state.work,d.library);
+  if(d.library||d.layout){
+    if(d.library)state.shelf=d.library;
+    if(d.layout)state.layout=d.layout;
+    renderEntry();entry.scrollTop=0;saveMap();
+    if(!e.detail)$(d.library?'[data-library="'+d.library+'"]':'[data-layout="'+d.layout+'"]',entry)?.focus({preventScroll:true});
+    return;
+  }
   if(d.theme)return changeView('theme',d.theme);
   if(d.turn)return fanPage(spread.page+Number(d.turn),!e.detail);
   if(d.searchShelf)return showPicker(d.searchShelf);
   if(d.searchFilter){
-    dialog.shelf=d.searchFilter;
+    dialog.filter=d.searchFilter;
     $('#query').oninput();
     return;
   }
@@ -1874,6 +2271,10 @@ document.addEventListener('keydown',e=>{
     return;
   }
   if(e.altKey&&e.key==='ArrowLeft'){e.preventDefault();back();return}
+  if(!onMap()){
+    if(e.key==='Escape'&&parentLabel)back();
+    return;
+  }
   if(e.key==='/'||((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k')){e.preventDefault();showPicker();return}
   if(e.metaKey||e.ctrlKey||e.altKey)return;
   if(e.key==='Escape'){clearHover();deselect();return}
@@ -1883,11 +2284,12 @@ document.addEventListener('keydown',e=>{
 reducedMotion.addEventListener('change',e=>{
   if(e.matches){paused=true;syncSpin()}
 });
-refresh();
-record();
+if(history.state?.treePreview===4)restoreVisit(history.state);
+else{refresh();record()}
 maybeGuide(params.get('tour')==='1');
 requestAnimationFrame(()=>body.classList.add('ready'));
 function adapt(){
+  if(!onMap())return;
   const prev=state.look;
   refresh({pages:false});
   if(prev!==state.look)saveMap();
@@ -1899,5 +2301,5 @@ const observe=new ResizeObserver(()=>{
 });
 observe.observe(plot);
 mobileInput.addEventListener('change',adapt);
-document.fonts.ready.then(()=>{syncCrumbs();draw()});
+document.fonts.ready.then(()=>{if(onMap()){syncCrumbs();draw()}});
 })();
