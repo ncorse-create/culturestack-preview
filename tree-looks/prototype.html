@@ -9,19 +9,19 @@
 <title>Paper Trail · Influence Tree · Culture Stack</title>
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="culture-stack.png">
-<link rel="stylesheet" href="prototype.css">
+<link rel="stylesheet" href="prototype.css?v=3">
 <script defer src="catalog.js"></script>
-<script defer src="prototype.js"></script>
+<script defer src="prototype.js?v=3"></script>
 </head>
 <body data-theme="dark" data-look="1" data-mode="tree">
 <header class="mast">
   <div class="mast-inner">
     <div class="brand"><img class="mark" src="culture-stack.png" width="38" height="38" alt="">Culture Stack</div>
-    <nav class="switch looks" aria-label="Tree design">
+    <nav class="switch looks" aria-label="Map view">
       <button data-look="1" title="Paper Trail" aria-pressed="true"><i data-icon="lineage"></i>Paper Trail</button>
-      <button data-look="2" title="Orbit" aria-pressed="false"><i data-icon="orbit"></i>Orbit</button>
       <button data-look="3" title="Signal Lines" aria-pressed="false"><i data-icon="switch"></i>Signal Lines</button>
       <button data-look="4" title="Media Shelf" aria-pressed="false"><i data-icon="shelf"></i>Media Shelf</button>
+      <button data-look="2" hidden title="Orbit · Desktop Mega Tree" aria-pressed="false"><i data-icon="orbit"></i>Orbit</button>
     </nav>
     <div class="utilities">
       <button id="frameBtn" class="phone-btn" aria-pressed="false" aria-label="Phone frame"><i data-icon="phone"></i><span>Phone frame</span></button>
@@ -45,9 +45,9 @@
         <p id="subtitle"></p>
       </div>
       <div class="mode-tools">
-        <nav class="switch modes" aria-label="Tree mode">
-          <button data-mode="tree" aria-pressed="true"><i data-icon="tree"></i>Influence Tree</button>
-          <button data-mode="mega" aria-pressed="false"><i data-icon="web"></i>Mega Tree</button>
+        <nav class="switch modes" aria-label="Which shelves to include">
+          <button title="This work’s shelf only" data-mode="tree" aria-pressed="true"><i data-icon="tree"></i>Influence Tree</button>
+          <button title="Include every media shelf" data-mode="mega" aria-pressed="false"><i data-icon="web"></i>Mega Tree</button>
         </nav>
         <button class="icon-btn compact-search" data-action="find" aria-label="Find a title"><i data-icon="search"></i></button>
       </div>
@@ -59,14 +59,19 @@
           <span class="divider"></span>
           <nav id="crumbs" aria-label="Selected work"></nav>
         </div>
-        <div id="filters" role="group" aria-label="Filter by shelf"></div>
-        <button class="find" data-action="find" title="Search the catalog"><i data-icon="search"></i>Find a title <kbd>/</kbd></button>
-        <button class="recenter compact-recenter" data-action="reset" aria-label="Recenter" title="Recenter"><i data-icon="fit"></i><span>Recenter</span></button>
+        <div id="scope" role="group" aria-label="Media shelves"></div>
+        <div class="tool-actions">
+          <button class="show-all" data-action="deselect" title="Deselect and show every shelf" hidden><i data-icon="web"></i>Show all</button>
+          <button class="spin" data-action="spin" hidden></button>
+          <button class="find" data-action="find" title="Search the catalog"><i data-icon="search"></i>Find a title <kbd>/</kbd></button>
+          <button class="recenter compact-recenter" data-action="reset" aria-label="Recenter" title="Recenter"><i data-icon="fit"></i><span>Recenter</span></button>
+        </div>
       </div>
       <div id="plot" role="region" aria-label="Map. Drag to pan. Scroll or pinch to zoom. Select a title to see its connections. Select it again for details.">
         <div id="world"></div>
         <div class="tip" id="tip" hidden></div>
       </div>
+      <div id="fan" role="group" aria-label="Explore these works" hidden></div>
       <footer class="tools">
         <div class="legend" id="legend"></div>
         <div class="summary" id="summary"></div>
