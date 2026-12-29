@@ -398,52 +398,59 @@ kbd{font:500 11px/18px var(--mono);border-radius:5px;padding:0 5px;border:1px so
 .leaf.short .leaf-copy{gap:3px}
 .hero.is-hot,.leaf.is-hot{border-color:var(--shelf);background:var(--surface2);box-shadow:0 0 0 3px color-mix(in srgb,var(--shelf) 12%,transparent)}
 .hero.is-hot .print{transform:scale(1.045)}
-.group-head,.book-pages{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:0 3px}
+.group-head{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:0 3px}
 .group-head>.mono{color:var(--body);letter-spacing:.105em;display:inline-flex;align-items:center;gap:9px;font-size:11px}
 .group-head>.mono span{color:var(--textMute);letter-spacing:0}
-.group-head.small,.book-pages{justify-content:center;padding:0}
-.group-head.small>.mono{font-size:clamp(8px,calc(var(--w)*.089),10px);gap:4px;white-space:nowrap;letter-spacing:.01em}
 .pager{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:400;color:var(--textSoft);font-variant-numeric:tabular-nums;white-space:nowrap}
 .pager button{width:25px;height:25px;border:1px solid var(--line2);color:var(--text);border-radius:50%;background:var(--surface)}
 .pager .ico{font-size:15px}
 .pager button:disabled{opacity:.42}
 .pager button:not(:disabled):hover{color:var(--onAccent);background:var(--accent);border-color:var(--accent)}
-.book-pages .pager{gap:3px;font-size:10px}
-.book-pages button{width:30px;height:30px}
 .trail-wire{stroke-width:1.6;stroke:color-mix(in srgb,var(--shelf) var(--wire),var(--line2))}
 .trail-wire .point,.trail-wire .bead{fill:var(--shelf);stroke:var(--bgSoft);stroke-width:1.2;opacity:.9}
 .trail-wire .point{stroke:none}
 .trail-wire.is-hot{stroke:var(--shelf);stroke-width:2.6}
 .trail-wire.is-hot .bead{stroke:var(--shelf)}
 .has-highlight .trail-wire:not(.is-hot){opacity:.36}
-.hero.compact{border-radius:13px}
-.compact .hero-art{border-radius:12px 12px 0 0}
-.compact .hero-copy{padding:10px 8px 12px}
-.compact .root-badge{font-size:8px;top:7px;left:6px;padding:3px 5px;gap:3px}
-.compact .root-badge .ico{font-size:10px}
-.compact .eyebrow{font-size:9px;letter-spacing:.015em;gap:4px}
-.compact .spot{width:5px;height:5px}
-.hero.compact .hero-title{font-size:clamp(15px,calc(var(--w)*.155),22px);margin:5px 0 3px;line-height:1.06;-webkit-line-clamp:3}
-.hero.compact.long .hero-title,.hero.compact.very-long .hero-title{font-size:15px;-webkit-line-clamp:4}
-.hero.compact .credit{font-size:11px}
+.vertical-root{flex-direction:row;overflow:hidden;border-radius:15px}
+.vertical-root .hero-art{flex:none;width:var(--cover);height:100%;border-radius:0}
+.vertical-root .hero-copy{min-width:0;flex:1;padding:5px 12px}
+.vertical-root .hero-title{margin:5px 0 2px;-webkit-line-clamp:3;line-height:1.06}
+.vertical-root .credit{font-size:12px;max-width:100%}
+.root-meta,.root-label{display:flex;align-items:center;gap:4px}
+.root-meta{width:100%;justify-content:space-between}
+.root-meta .eyebrow,.root-label{font-size:9px;letter-spacing:.03em}
+.root-label{color:var(--body)}
+.root-label .ico{font-size:13px;color:var(--shelf)}
+.compact .eyebrow,.root-meta .eyebrow{gap:4px;letter-spacing:.015em}
+.compact .spot,.root-meta .spot{width:5px;height:5px}
+.row-head{padding:0}
+.row-head .pager button{width:32px;height:32px}
+.row-head .pile-trigger{min-height:33px}
+.row-head .pager>span{min-width:33px;text-align:center}
+#world:is([data-detail=ink],[data-detail=art]) .vertical-root .hero-art{width:100%}
 .leaf.compact{padding:6px;flex-direction:column;gap:7px;border-radius:12px;text-align:center}
 .leaf.compact .print{height:auto;width:100%;flex:1;min-height:0;object-fit:cover;object-position:50% 44%;border-radius:7px}
 .leaf.compact .leaf-copy{width:100%;align-items:center;flex:none;gap:3px;padding:0 0 2px}
-.leaf.compact .leaf-title{font:600 clamp(10.5px,calc(var(--w)*.115),13px)/1.16 var(--sans);letter-spacing:-.03em;-webkit-line-clamp:2;text-wrap:balance}
-.leaf.compact.very-long:not(.short) .leaf-title{-webkit-line-clamp:3}
+.leaf.compact .leaf-title{font:600 12px/1.16 var(--sans);letter-spacing:-.03em;-webkit-line-clamp:3;text-wrap:balance;min-height:calc(var(--rows)*1.16em)}
 .leaf.compact .eyebrow{font-size:clamp(8px,calc(var(--w)*.086),9px)}
+.leaf.horizontal{flex-direction:row;text-align:left;gap:6px}
+.leaf.horizontal .print{flex:none;height:100%;width:clamp(30px,calc(var(--w)*.25),62px)}
+.leaf.horizontal .leaf-copy{flex:1;align-items:flex-start;padding:0}
+.leaf.horizontal .leaf-title{min-height:0}
 @container device (max-width:700px){
  .trail-wire{stroke-width:1.35}
 }
 /* Orbit */
 body[data-look="2"] .board:before{background:radial-gradient(ellipse at 50% 47%,var(--accentSoft),transparent 54%);opacity:.38}
 .orbit-track{stroke:var(--line2);stroke-width:1.35}
-.orbit-track.inner{stroke-dasharray:4 6;stroke:color-mix(in srgb,var(--textSoft) 32%,transparent)}
-.orbit-chevron{stroke:var(--textMute);stroke-width:1.65;opacity:.9}
-.orbit-wire{stroke-width:1.7;opacity:0}
-.orbit-wire.is-hot{opacity:.72}
-.orbit-wire path:first-child{stroke-dasharray:3 6;animation:follow 1.7s linear infinite}
-.orbit-wire .orbit-sweep{stroke-width:2.4}
+.tip-arrow{fill:color-mix(in srgb,var(--shelf) 85%,var(--text));stroke:none}
+.orbit-wire{stroke-width:1.6;stroke:color-mix(in srgb,var(--shelf) var(--wire),var(--line2))}
+.orbit-wire.is-hot{stroke:var(--shelf);stroke-width:2.2}
+.has-highlight .orbit-wire:not(.is-hot){opacity:.27}
+.orbit-wire.is-hot .spoke{stroke-dasharray:4 5;animation:follow 1.7s linear infinite}
+.orbit-wire .orbit-sweep{stroke-width:2.5;opacity:0}
+.orbit-wire.is-hot .orbit-sweep{opacity:1}
 @keyframes follow{to{stroke-dashoffset:-54}}
 .satellite{border-radius:50%;display:block;text-align:center}
 .vinyl{position:absolute;inset:0;display:flex;justify-content:center;align-items:center;background:repeating-radial-gradient(circle closest-side,#222126 0 1px,#121217 1.25px 2.7px);box-shadow:0 0 0 2px #0d0d0f,0 0 0 3px var(--line2),0 3px 12px #0003;border-radius:50%;transition:transform .27s ease,box-shadow .2s ease}
@@ -464,12 +471,12 @@ body[data-look="2"] .board:before{background:radial-gradient(ellipse at 50% 47%,
 .align-l{align-items:flex-start;text-align:left}
 .align-r{align-items:flex-end;text-align:right}
 .hub .orb-caption{width:var(--hw);top:calc(100% + 14px);left:50%;transform:translate(-50%,0);gap:5px}
-body[data-mode="tree"] .hub .orb-caption strong{-webkit-line-clamp:3}
+body[data-mode="tree"] .orb-caption strong{-webkit-line-clamp:4}
 .hub .orb-caption strong{font:700 var(--ts)/1.07 var(--display);letter-spacing:-.045em}
 .hub .eyebrow{font-size:11px}
-.orbit-pagination{position:absolute;bottom:4px;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:24px}
-.orbit-pagination>div{display:flex;align-items:center;gap:9px;color:var(--textSoft)}
-.orbit-pagination button{width:30px;height:30px}
+.arc-head{gap:20px}
+.arc-pages .pager button{width:32px;height:32px}
+.orb-caption.below{transform:translate(-50%,0)}
 @container device (max-width:700px){
  .vinyl:after{inset:-3px}
  .vinyl{box-shadow:0 0 0 1px #0d0d0f,0 0 0 2px var(--line)}
@@ -477,10 +484,8 @@ body[data-mode="tree"] .hub .orb-caption strong{-webkit-line-clamp:3}
  .orb-caption .eyebrow{font-size:8px;gap:4px;letter-spacing:.015em}
  .orb-caption .spot{width:5px;height:5px}
  .hub .orb-caption{top:calc(100% + 10px);gap:3px}
- .orbit-pagination{gap:14px}
- .orbit-pagination .mono{font-size:9px;letter-spacing:.03em}
- .orbit-pagination>div{gap:5px}
- .orbit-pagination .pager{gap:3px;font-size:10px}
+ .orbit-wire{stroke-width:1.4}
+ .arc-pages .pager{font-size:11px}
 }
 /* Signal Lines */
 body[data-look="3"] .board:before{background-position:center;background-size:17px 17px}
@@ -676,18 +681,7 @@ body[data-mode=mega] .board:before{opacity:.5}
  .trace-root>span{gap:2px}
 }
 .station-root.long .pass-copy strong{-webkit-line-clamp:3}
-@container device (max-width:700px){
- body[data-mode=tree] .orb-caption strong{-webkit-line-clamp:3}
-}
-.line-key{display:inline-block;width:14px;height:1px;border-top:1.5px solid currentColor}
-.inner-key{border-top-style:dashed}
-.line-key:not(.inner-key){margin-left:4px}
 .leaf.slim.multi:not(.compact) .leaf-title{line-height:1.09;-webkit-line-clamp:3}
-@container device (max-width:700px){
- .line-key{width:9px}
- .line-key:not(.inner-key){margin-left:1px}
- .hero.compact .credit{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-}
 @media(max-width:700px) and (max-height:729px){
  :root{--mast:88px}
  .mast-inner{grid-template-rows:43px 39px}
@@ -711,10 +705,10 @@ button:hover .slivers i:nth-child(even){translate:0 -2px}
 button:hover .slivers i:last-child{translate:0 -4px}
 .pile-trigger{height:28px}
 .pile-trigger:hover,.summary button:hover{color:var(--accent)}
-.group-head.small .pile-trigger{height:24px;gap:4px;font-size:clamp(8px,calc(var(--w)*.088),10px)}
-.small .slivers{--sw:8px;--sh:12px;--slip:2px;margin-inline:0 1px}
-.small .slivers i{border-radius:2px}
 .hub-links .slivers{--sw:9px;--sh:13px;--slip:2.5px;margin-top:2px}
+.hub-links.short{font-size:9px;gap:1px}
+.hub-links.short b{font-size:18px}
+.hub-links.short .slivers{--sh:10px;margin-top:0}
 .trace-bar .direct-list:first-child .slivers{order:-1}
 .trace-bar .direct-list:last-child .slivers{margin-left:4px}
 .summary button .ico{font-size:13px}
@@ -730,9 +724,9 @@ button:hover .slivers i:last-child{translate:0 -4px}
 body[data-look="2"] .pile-view .print{width:52px;height:52px;border-radius:50%;border:4px solid #16161a;box-shadow:0 0 0 1px var(--line2)}
 body[data-look="3"] .pile-view .list-row .row-title strong{font:600 15px/1.18 var(--sans);letter-spacing:-.03em}
 @container device (max-width:1150px){
- .group-head:not(.small)>.pile-trigger{font-size:10px;letter-spacing:.05em;gap:5px}
- .group-head:not(.small) .slivers{--sw:10px;--sh:15px;--slip:2.5px}
- .group-head:not(.small) .pager{gap:3px}
+ .group-head>.pile-trigger{font-size:10px;letter-spacing:.05em;gap:5px}
+ .group-head .slivers{--sw:10px;--sh:15px;--slip:2.5px}
+ .group-head .pager{gap:3px}
 }
 @container device (max-width:700px){
  .trace-bar .direct-list{flex-direction:column;gap:0 3px;display:grid;grid-template-columns:auto auto;min-width:48px;align-content:center;justify-content:center;padding-block:4px}
@@ -757,7 +751,7 @@ body[data-look="3"] .pile-view .list-row .row-title strong{font:600 15px/1.18 va
 #world:is([data-detail=ink],[data-detail=art]) .station-root .print{width:100%;height:100%;border-radius:inherit}
 #world:is([data-detail=ink],[data-detail=art]) .trace-root .print{display:block}
 #world:is([data-detail=ink],[data-detail=art]) .orbit-lines{mask:none}
-#world:is([data-detail=ink],[data-detail=art]) .orbit-wire{opacity:.46}
+#world:is([data-detail=ink],[data-detail=art]) .orbit-wire{opacity:.85}
 #world:is([data-detail=ink],[data-detail=art]) .orbit-wire .orbit-sweep{opacity:0}
 #world:is([data-detail=ink],[data-detail=art]) .orbit-wire path{animation:none}
 #world:is([data-detail=ink],[data-detail=art]) .orbit-wire.is-hot{opacity:1}
@@ -782,12 +776,11 @@ body[data-look="3"] .pile-view .list-row .row-title strong{font:600 15px/1.18 va
 #world[data-detail=ink] .vinyl:after{inset:-2px}
 #world[data-detail=ink] .print{visibility:hidden}
 #world[data-detail=ink] .spindle,#world[data-detail=ink] .vinyl:before{display:none}
-#world[data-detail=ink] :is(.group-head,.pager,.book-pages,.orbit-pagination,.trace-bar,.hub-links,.track-name,.gen-label,.archive-key,.rail-tick,.dial-years){visibility:hidden}
+#world[data-detail=ink] :is(.group-head,.pager,.trace-bar,.hub-links,.track-name,.gen-label,.archive-key,.rail-tick,.dial-years){visibility:hidden}
 #world[data-detail=art] .group-head{display:none}
 
 /* Preserve long editorial titles in portrait layouts. */
 .leaf.slim.very-long:not(.compact) .leaf-title,.hero.very-long .hero-title{-webkit-line-clamp:4}
-.leaf.compact.very-long .leaf-title{font-size:clamp(10.5px,calc(var(--w)*.084),12.25px)}
 .note-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:-5px}
 .note-heading button{font-size:11px;gap:4px;color:var(--textSoft);height:26px}
 .note-heading button .ico{font-size:13px}
@@ -1636,11 +1629,12 @@ const lookNames=['','Paper Trail','Orbit','Signal Lines'];
 const definitions={
  1:{
    tree:['Follow influence from left to right, with the oldest titles at the top.','Influence','Year'],
+   phone:['Sources above the root, works it inspired below.','Year','Influence'],
    mega:['Read across generations of influence, from the oldest titles down to the newest.','Generation','Year']
  },
  2:{
-   tree:['Read down each ring by year. Sources sit inside, the works they inspired outside.','Direction','Year'],
-   mega:['Read down each shelf ring by year, from Music at the center to TV at the edge.','Shelf','Year']
+   tree:['Influence flows left to right. Read each arc by year.','Influence','Year'],
+   mega:['Each ring holds a shelf, oldest first. Dashed arrows lead in, solid arrows lead out.','Shelf','Year']
  },
  3:{
    tree:['Follow each shelf down by year. Sources sit above the root, later works below.','Shelf','Year'],
@@ -1650,6 +1644,7 @@ const definitions={
 const start=item('movies/blade-runner');
 const state={look:1,mode:'tree',theme:'dark',frame:false,filter:'all',roots:[start],pins:[],pages:[0,0],zoom:1,x:0,y:0};
 const mega=()=>state.mode==='mega';
+const verticalTrail=()=>device.clientWidth<=700||matchMedia('(max-width: 960px) and (max-height: 500px) and (pointer: coarse)').matches;
 const root=()=>state.roots.at(-1);
 const active=()=>mega()?(state.pins.at(-1)||root()):root();
 const walked=()=>[...state.roots,...(mega()?state.pins:[])];
@@ -1661,7 +1656,10 @@ const shelfOf=n=>'shelf-'+n.shelf;
 const eyebrow=n=>`<span class="eyebrow ${shelfOf(n)}"><span class="spot"></span>${shelves[n.shelf]} · ${esc(n.year)}</span>`;
 const loc=(x,y,w,h)=>`--x:${px(x)};--y:${px(y)};${w!=null?'--w:'+px(w)+';':''}${h!=null?'--h:'+px(h)+';':''}`;
 const svg=content=>`<svg class="map-svg" aria-hidden="true">${content}</svg>`;
-const nodeButton=(n,cls,style,content,tip=false)=>`<button data-id="${n.id}" ${tip?'data-tip="1"':''} aria-label="${nameOf(n)}" class="node ${shelfOf(n)} ${cls}" style="${style}">${content}</button>`;
+function nodeButton(n,cls,style,content,tip=false){
+  const relation=mega()||state.look===3?'':n===root()?'Root. ':n.up.includes(root())?'Influenced by '+titleOf(root())+'. ':'Influenced '+titleOf(root())+'. ';
+  return `<button data-id="${n.id}" ${tip?'data-tip="1"':''} aria-label="${esc(relation)}${nameOf(n)}" class="node ${shelfOf(n)} ${cls}" style="${style}">${content}</button>`;
+}
 const pinButton=(n,cls,style,content)=>`<button class="pin ${shelfOf(n)} ${cls}" data-id="${n.id}" aria-label="Inspect ${nameOf(n)}" style="${style}">${content}</button>`;
 const pageCount=(list,limit)=>Math.ceil(list.length/limit);
 function paged(list,limit,side){
@@ -1677,6 +1675,13 @@ function pager(side,count,limit,compact=false){
   return `<span class="pager"><button aria-label="Previous ${what}" data-page="${side}" data-step="-1" ${p===0?'disabled':''}>${icon('left')}</button><span>${compact?(p+1)+' / '+(last+1):(start+1)+'–'+Math.min(count,start+limit)+' of '+count}</span><button aria-label="Next ${what}" data-page="${side}" data-step="1" ${p===last?'disabled':''}>${icon('right')}</button></span>`;
 }
 function say(message){$('#live').textContent=message}
+// A stack always opens the entire filtered branch, including its other pages.
+function branchButton(list,side,n){
+  const label=side?'Inspired works':'Sources';
+  const context=side?'Works influenced by '+titleOf(n):'Works that influenced '+titleOf(n);
+  const id=registerGroup(list,label,context);
+  return `<button class="mono pile-trigger" data-group="${id}" aria-label="${esc(context)}, ${list.length} ${list.length===1?'title':'titles'}">${slivers(list)}${label}<span>${list.length}</span></button>`;
+}
 function syncHeader(){
   const {look,mode,theme,frame,filter}=state;
   Object.assign(body.dataset,{look,mode,theme});
@@ -1687,16 +1692,16 @@ function syncHeader(){
   $('#frameBtn').title=frameLabel;
   $('#frameBtn').innerHTML=icon(frame?'desktop':'phone')+'<span>'+frameLabel+'</span>';
   $('meta[name=theme-color]').content=theme==='dark'?'#0D0D0F':'#F5F1E8';
-  const [text,horiz,vert]=definitions[look][mode];
+  const vertical=look===1&&!mega()&&verticalTrail();
+  const [text,horiz,vert]=definitions[look][vertical?'phone':mode];
   $('#lookTitle').textContent=lookNames[look];
   $('#subtitle').textContent=text;
   document.title=lookNames[look]+' · '+(mega()?'Mega Tree':'Influence Tree')+' · Culture Stack';
   for(const key of ['look','mode','theme','filter']){
     $$('button[data-'+key+']').forEach(btn=>btn.setAttribute('aria-pressed',String(state[key])===btn.dataset[key]));
   }
-  const polar=look===2;
-  const legendX=polar&&!mega()?'<span class="line-key inner-key"></span>Sources <span class="line-key"></span>Impact':horiz;
-  $('#legend').innerHTML=`<span class="legend-part"><b>${polar?'R':'X'}</b>${legendX}${polar?'':icon('arrow')}</span><span class="legend-part"><b>Y</b>${vert}${icon('down')}</span>`;
+  const polar=look===2&&mega();
+  $('#legend').innerHTML=`<span class="legend-part"><b>${polar?'R':'X'}</b>${horiz}${polar?'':icon('arrow')}</span><span class="legend-part"><b>Y</b>${vert}${icon('down')}</span>`;
   $('#legend').setAttribute('aria-label',(polar?'Radius by ':'X axis ')+horiz+', Y axis '+vert);
   const titles=filter==='all'?nodes.length:groupsByShelf[order.indexOf(filter)].length;
   const n=active(), linked=neighbors(n).filter(matches);
@@ -1993,22 +1998,22 @@ function packet(list,cls,style,html,label,context){
 /* Paper Trail: a spread of title cards. All siblings stay in catalog year order. */
 function drawTrail(ctx){
   if(mega())return trailIndex(ctx);
-  const {w,h,cx,cy,n,up,down,compact,overview}=ctx;
+  if(verticalTrail())return phoneTrail(ctx);
+  const {w,h,cx,cy,n,up,down,overview}=ctx;
   const double=up.length&&down.length;
-  const narrow=compact&&w<560;
-  const rootW=compact?(double?Math.min(w*.31,150):Math.min(w*.40,178)):clamp(188,w*.203,Math.min(314,h*.61));
-  const leafW=compact?(double?Math.min(w*.265,150):Math.min(w*.39,182)):clamp(204,w*.246,358);
-  const rootH=compact?Math.min(h*.7,rootW*1.1+85):Math.min(h*.79,rootW*1.055+112);
-  const margin=compact?20:clamp(20,w-rootW-2*leafW-52,Math.max(44,w*.108));
-  const between=double?Math.min((w-rootW-2*leafW-margin)/2,190):Math.min(w-rootW-leafW-(compact?40:90),w*.17,225);
+  const rootW=clamp(188,w*.203,Math.min(314,h*.61));
+  const leafW=clamp(204,w*.246,358);
+  const rootH=Math.min(h*.79,rootW*1.055+112);
+  const margin=clamp(20,w-rootW-2*leafW-52,Math.max(44,w*.108));
+  const between=double?Math.min((w-rootW-2*leafW-margin)/2,190):Math.min(w-rootW-leafW-90,w*.17,225);
   const rx=double||(!up.length&&!down.length)?cx:cx+(up.length?1:-1)*(between+leafW)/2;
   const gap=clamp(8,h*.024,17);
-  const max=compact?clamp(2,Math.floor((h-53+gap)/(100+gap)),4):clamp(2,Math.floor((h-46+gap)/(85+gap)),5);
+  const max=clamp(2,Math.floor((h-46+gap)/(85+gap)),5);
   const heroH=(!up.length&&!down.length)?Math.min(rootH,h-88):rootH;
   const heroY=(!up.length&&!down.length)?cy-21:cy;
-  const heroClass=(compact?'compact ':'')+(n.title.length>25?'very-long':n.title.length>15?'long':'');
+  const heroClass=(n.title.length>25?'very-long':n.title.length>15?'long':'');
   const titleSize=n.title.length>25?clamp(19,rootW*.089,28):n.title.length>15?clamp(23,rootW*.106,31):clamp(24,rootW*.125,39);
-  const heroFit=typeFit(n.title,rootW-(compact?18:41),compact?clamp(15,rootW*.155,22):titleSize,compact?13.5:17,compact?3:n.title.length>25?3:2);
+  const heroFit=typeFit(n.title,rootW-41,titleSize,17,n.title.length>25?3:2);
   let content=nodeButton(n,'hero '+heroClass,loc(rx,heroY,rootW,heroH),
     `<span class="hero-art">${print(n)}<span class="root-badge mono">${icon('focus')}Root</span></span>
      <span class="hero-copy">${eyebrow(n)}<strong class="hero-title" style="font-size:${px(heroFit.size)}">${esc(n.title)}</strong><span class="credit truncate">${esc(n.creator)}</span></span>`);
@@ -2018,42 +2023,98 @@ function drawTrail(ctx){
     const list=overview?side:paged(side,max,dir), count=list.length;
     const sign=dir?1:-1;
     const x1=rx+sign*(rootW/2-1),x2=x1+sign*(between+1),x=x2+sign*leafW/2;
-    const headerH=overview?0:compact?24:34,footerH=overview?0:compact?34:0;
-    const avail=h-headerH-footerH-(compact?10:20);
-    const space=overview?Math.min(13,h/(count*5)):Math.min(gap+(max-count)*2,compact?13:20);
-    const cardH=Math.min(compact?(double?133:148):clamp(90,leafW*.325,112),(avail-space*(count-1))/count);
+    const headerH=overview?0:34;
+    const avail=h-headerH-20;
+    const space=overview?Math.min(13,h/(count*5)):Math.min(gap+(max-count)*2,20);
+    const cardH=Math.min(clamp(90,leafW*.325,112),(avail-space*(count-1))/count);
     const block=count*cardH+(count-1)*space;
-    const mid=cy+(headerH-footerH)*.37;
+    const mid=cy+headerH*.37;
     const headY=mid-block/2-headerH*.56;
-    const sub=compact||(leafW<240&&side.length>max)?(dir?'Impact':'Sources'):(dir?'Influenced':'Influenced by');
+    const sub=leafW<240&&side.length>max?(dir?'Impact':'Sources'):(dir?'Influenced':'Influenced by');
     const name=dir?'Influenced':'Influenced by';
     const id=registerGroup(side,name,dir?'Works influenced by '+titleOf(n):'Works that influenced '+titleOf(n));
     const controls=overview?'':pager(dir,side.length,max,true);
-    content+=`<div class="placed group-head${compact?' small':''}" style="${loc(x,headY,leafW)}"><button class="mono pile-trigger" data-group="${id}" aria-label="Open ${name.toLowerCase()} stack, ${side.length} titles">${slivers(side)}${sub} <span>${side.length}</span></button>${compact?'':controls}</div>`;
-    if(compact&&controls)content+=`<div class="placed book-pages" style="${loc(x,mid+block/2+18,leafW)}">${controls}</div>`;
+    content+=`<div class="placed group-head" style="${loc(x,headY,leafW)}"><button class="mono pile-trigger" data-group="${id}" aria-label="Open ${name.toLowerCase()} stack, ${side.length} titles">${slivers(side)}${sub} <span>${side.length}</span></button>${controls}</div>`;
     list.forEach((m,i)=>{
       const y=mid+(i-(count-1)/2)*(cardH+space);
       const span=Math.min(heroH*.5,block*.56);
       const anchorY=cy+(i-(count-1)/2)*span/Math.max(1,count-1);
       const dx=x2-x1;
       const path=`M${fixed(x1)} ${fixed(anchorY)}C${fixed(x1+dx*.49)} ${fixed(anchorY)},${fixed(x1+dx*.51)} ${fixed(y)},${fixed(x2)} ${fixed(y)}`;
-      const arrowX=dir?x2-1:x1-1,arrowY=dir?y:anchorY,sz=compact?2.25:3.8;
+      const arrowX=dir?x2-1:x1-1,arrowY=dir?y:anchorY,sz=3.8;
       wires+=`<g class="wire trail-wire ${shelfOf(m)}" data-link="${m.id}"><path class="thread" d="${path}"/><circle class="bead" cx="${dir?x1:x2}" cy="${dir?anchorY:y}" r="${sz}"/><path class="point" d="M${arrowX} ${arrowY}l${-sz*1.7} ${-sz}v${sz*2}Z"/></g>`;
       const small=leafW<258||cardH<85;
       const titleLen=m.title.length;
       const multi=titleLen>(leafW-(cardH*.66)-41)/(small?7.3:8.65);
       const hideCredit=(multi&&(small||cardH<99))||cardH<76;
-      const cls='leaf'+(compact?' compact':'')+(small?' slim':'')+(multi?' multi':'')+(titleLen>24?' very-long':'')+(cardH<96?' short':'');
+      const cls='leaf'+(small?' slim':'')+(multi?' multi':'')+(titleLen>24?' very-long':'')+(cardH<96?' short':'');
       const leafTitle=m.title;
       const artW=clamp(26,(cardH-18)*.758,76);
       const titleWidth=leafW-artW-(small?36:41);
       const size=multi?(titleLen>24?clamp(15,leafW*.057,20):clamp(17,leafW*.06,21)):clamp(18,leafW*.067,23);
       const fitted=typeFit(leafTitle,titleWidth,size,14.25,2);
       content+=nodeButton(m,cls,loc(x,y,leafW,cardH)+`--art:${px(artW)};`,
-        `${print(m)}<span class="leaf-copy">${eyebrow(m)}<strong class="leaf-title" style="${compact?'':'font-size:'+px(fitted.size)}">${esc(leafTitle)}</strong>${hideCredit||compact?'':'<span class="credit truncate">'+esc(m.creator)+'</span>'}</span>`,compact&&narrow&&titleLen>20);
+        `${print(m)}<span class="leaf-copy">${eyebrow(m)}<strong class="leaf-title" style="font-size:${px(fitted.size)}">${esc(leafTitle)}</strong>${hideCredit?'':'<span class="credit truncate">'+esc(m.creator)+'</span>'}</span>`);
     });
   });
   return svg(wires)+content;
+}
+
+// The small canvas reads straight down. Keep the paging controls outside
+// the threads so that each arrow runs uninterrupted from cause to effect.
+function phoneTrail({w,h,cx,cy,n,up,down,overview}){
+  const both=up.length&&down.length;
+  const room=Math.min(w-28,568);
+  const short=both&&h<435&&!overview;
+  const gap=short?7:10;
+  const head=overview?0:short?35:39;
+  const thread=overview?42:both?clamp(18,h*.056,48):clamp(30,h*.105,65);
+  const heroH=overview?106:both?clamp(76,h*.205,128):clamp(95,h*.29,140);
+  const heroW=overview?86:Math.min(room,clamp(282,w*.79,385));
+  const leafH=Math.min(both?170:193,(h-heroH)/(both?2:1)-thread-head-4);
+  const dy=thread+leafH+head;
+  const y=cy+(both?0:up.length?dy/2:down.length?-dy/2:-15);
+  const artW=overview?heroW:Math.min(heroH*.96,heroW*.35);
+  const fit=typeFit(n.title,heroW-artW-31,clamp(20,w*.062,27),15,short?2:3);
+  const hero=nodeButton(n,'hero vertical-root',loc(cx,y,heroW,heroH)+'--cover:'+px(artW)+';',
+    `<span class="hero-art">${print(n)}</span><span class="hero-copy">
+      <span class="root-meta">${eyebrow(n)}<span class="root-label mono">${icon('focus')}Root</span></span>
+      <strong class="hero-title" style="font-size:${px(fit.size)}">${esc(n.title)}</strong>
+      ${fit.lines*fit.size*1.08+55>heroH?'':'<span class="credit truncate">'+esc(n.creator)+'</span>'}</span>`);
+  let wires='';
+  function row(branch,side){
+    if(!branch.length)return '';
+    const sign=side?1:-1;
+    const longest=Math.max(...branch.map(m=>m.title.length));
+    const minWidth=short?(longest>40?220:137):longest>40?151:108;
+    const max=clamp(1,Math.floor((room+gap)/(minWidth+gap)),4);
+    const titles=overview?branch:paged(branch,max,side);
+    const count=titles.length;
+    const width=Math.min(overview?110:short?260:count===1?187:165,(room+gap)/count-gap);
+    const height=overview?Math.min(leafH,width*1.45):leafH;
+    const edgeY=y+sign*heroH/2;
+    const near=edgeY+sign*thread;
+    const rowY=near+sign*height/2;
+    const headY=near+sign*(height+head/2);
+    const controls=overview?'':`<div class="placed group-head row-head" style="${loc(cx,headY,room,head)}">${branchButton(branch,side,n)}${pager(side,branch.length,max,true)}</div>`;
+    const labelW=width-(short?clamp(30,width*.25,62)+20:14);
+    const fits=titles.map(m=>typeFit(m.title,labelW,short?11.75:clamp(11.5,width*.107,13),10.5,short?3:2,'Inter'));
+    const lines=Math.min(3,Math.max(...fits.map(f=>f.lines)));
+    return controls+titles.map((m,i)=>{
+      const offset=i-(count-1)/2;
+      const x=cx+offset*(width+gap);
+      const anchor=cx+offset*heroW*.62/Math.max(1,count-1);
+      const [x1,y1,x2,y2]=side?[anchor,edgeY,x,near]:[x,near,anchor,edgeY];
+      const bend=(y1+y2)/2;
+      const line=`M${x1} ${y1}C${x1} ${bend} ${x2} ${bend} ${x2} ${y2-4}`;
+      wires+=`<g class="wire trail-wire ${shelfOf(m)}" data-link="${m.id}"><path class="thread" d="${line}"/><circle class="bead" cx="${x1}" cy="${y1+1}" r="3"/><path class="point" d="M${x2} ${y2-1}l-4 -7h8Z"/></g>`;
+      const fs=fits[i].size;
+      return nodeButton(m,'leaf compact '+(short?'horizontal ':'')+(side?'outgoing':'incoming'),loc(x,rowY,width,height)+'--rows:'+lines+';',
+        `${print(m)}<span class="leaf-copy">${eyebrow(m)}<strong class="leaf-title" style="font-size:${px(fs)}">${esc(m.title)}</strong></span>`);
+    }).join('');
+  }
+  const cards=row(up,0)+hero+row(down,1);
+  return svg(wires)+cards;
 }
 
 /* An archive of book spines. Columns count links on the longest path from a
@@ -2145,8 +2206,7 @@ function trailIndex(ctx){
   return svg(guides+lines)+html;
 }
 
-/* Orbit. Read each concentric track top to bottom, then left to right at
-   equal height. The radius encodes influence direction or shelf. */
+/* Orbit and shared type and layout measurements. */
 const measure=document.createElement('canvas').getContext('2d');
 function textWidth(text,size,face='Inter',weight=600){
   measure.font=weight+' '+size+'px '+face;
@@ -2194,160 +2254,108 @@ function arc(cx,cy,rx,ry,from,to){
   const a=discPoint(cx,cy,rx,ry,from),b=discPoint(cx,cy,rx,ry,to);
   return `M${fixed(a.x)} ${fixed(a.y)}A${fixed(rx)} ${fixed(ry)} 0 ${Math.abs(to-from)>180?1:0} ${from<=to?1:0} ${fixed(b.x)} ${fixed(b.y)}`;
 }
-// With labels tucked away every satellite fits, including titles that
-// normally live on a second page. Keep the same chronological reading order.
-function orbitOverview(ctx){
-  const {w,h,cx,cy,compact,up,down}=ctx;
-  const both=!!(up.length&&down.length);
-  const size=Math.min(w*(compact?.108:.064),h*.157,96);
-  const outerX=w*.46-size/2,outerY=h*.464-size/2;
-  const innerX=outerX*(both?.57:.9),innerY=outerY*(both?.57:.9);
-  const rootSize=Math.min(innerX*1.10,innerY*(compact&&both?.865:1.16),size*2.25);
-  const pts=[up,down].flatMap((list,side)=>{
-    const angles=yearSlots(list.map((_,i)=>(i+(list.length%2?0:.5))*360/list.length));
-    return list.map((m,i)=>({
-      ...discPoint(cx,cy,side?outerX:innerX,side?outerY:innerY,angles[i]),
-      m,deg:angles[i],inside:!side,cw:0,ch:0,labelX:0,labelY:0
-    }));
-  });
-  return {cx,centerY:cy,rootSize,titleSize:0,titleLines:0,heroWidth:0,outerX,outerY,innerX,innerY,typeSize:0,pts,size,controls:''};
+function orbitArrows(d){
+  return '<defs>'+order.map(s=>`<marker id="arrow-${s}" class="shelf-${s}" markerUnits="userSpaceOnUse" markerWidth="${d}" markerHeight="${d}" viewBox="0 0 10 10" refX="9" refY="5" orient="auto"><path class="tip-arrow" d="M0 0L10 5L0 10L2 5Z"/></marker>`).join('')+'</defs>';
 }
-function orbLayout(ctx){
-  if(ctx.overview)return orbitOverview(ctx);
-  const {w,h,cx,n,compact,up,down}=ctx;
-  const tiny=compact&&(w<362||h<434);
-  const both=up.length&&down.length;
-  const limit=compact?[tiny&&both?2:4,4]:w<835&&h<518||h<350?[2,4]:w<960||h<405?[4,6]:[6,9];
-  const lists=[paged(up,limit[0],0),paged(down,limit[1],1)];
-  const controls=[up,down].map((list,i)=>list.length>limit[i]?`<div><span class="mono">${i?'Influenced':'Sources'}</span>${pager(i,list.length,limit[i],true)}</div>`:'').join('');
-  const ah=h-(controls?(compact?40:45):0);
-  const ratio=compact?Math.min(w/390,ah/415):Math.min(w/1160,ah/525);
-  const typeSize=compact?clamp(10.25,ratio*11,12):clamp(12,ratio*14.2,16);
-  const centerY=ah/2-(compact?12:21);
-  const baseSize=compact?clamp(37,ratio*49,65):clamp(52,ratio*74,99);
-  const idealTitle=compact?clamp(15,ratio*18,20):clamp(23,ratio*30,37);
-  const rootSize=compact?clamp(68,ratio*88,112):clamp(107,ratio*169,208);
-  const maxHeroWidth=compact?clamp(88,w*(both?.281:.394),171):Math.min(w*.255,360);
-  const heroWidth=clamp(compact?76:rootSize,Math.min(textWidth(n.title,idealTitle,'Spectral',700)+8,maxHeroWidth),maxHeroWidth);
-  const titleFit=typeFit(n.title,heroWidth,idealTitle,compact?14:w<819?16:19);
-  const titleSize=titleFit.size;
-  const titleLines=Math.min(titleFit.lines,3);
-  const heroLabelH=titleLines*titleSize*1.07+(compact?21:29);
-  const heroBox=[rectAt(cx,centerY,rootSize+5,rootSize+5),rectAt(cx,centerY+rootSize/2+heroLabelH/2+3,heroWidth+5,heroLabelH+6)];
-  const outerX=(w/2)-(compact?Math.max(44,w*.104):Math.max(84,w*.075));
-  const outerY=(ah/2)-(baseSize/2)-(compact?25:36);
-  const innerX=outerX*(!both?.89:compact?(tiny?.715:.748):.558);
-  const innerY=outerY*(!both?.88:compact?.65:.59);
-  const maxW=compact?Math.min(both?92:140,w*(both?.23:.33)):clamp(122,ratio*172,204);
-  const minW=compact?70:104;
-  const defaultAngles=(count,inside)=>{
-    if(!count)return [];
-    if(compact){
-      if(both&&(tiny||lists[0].length<=2)){
-        if(inside)return count===1?[270]:[90,270];
-        return [[],[34],[36,216],[0,141,219],[34,146,214,326]][count];
-      }
-      if(inside&&both)return count===3?[45,135,261]:[45,135,225,315];
-      return [[],[90],[90,270],[0,113,247],[0,90,180,270]][count];
-    }
-    return [[],inside?[270]:[90],[90,270],inside?[56,124,270]:[90,236,304],[54,126,234,306],inside?[39,91,142,229,311]:[0,76,146,214,284],[41,90,139,221,270,319],[0,53,106,156,204,254,307],[23,68,112,157,203,248,292,337],[0,40,80,120,160,200,240,280,320]][count];
-  };
-  const base=lists.map((list,side)=>list.map((m,i)=>{
-    const width=textWidth(m.title,typeSize);
-    const cw=clamp(minW,width+6,!compact&&(up.length+down.length<=3||m.title.length>30)?Math.max(maxW,w*.217):maxW);
-    const ch=typeSize*1.19*Math.min(typeFit(m.title,cw,typeSize,typeSize,2,"Inter").lines,compact?3:2)+(compact?13:18);
-    return {m,angle:defaultAngles(list.length,!side)[i],inside:!side,cw,ch};
-  }));
-  function solve(size,moveIn,moveOut){
-    let score=(baseSize-size)*4+(Math.abs(moveIn)+Math.abs(moveOut))*1.25;
-    const occupied=heroBox.slice();
-    const pts=base.flatMap((side,s)=>{
-      const ranked=yearSlots(side.map(p=>(p.angle+(s?moveOut:moveIn)+360)%360));
-      return side.map((pt,i)=>({...pt,deg:ranked[i]}));
-    }).map(pt=>{
-      const {inside,deg}=pt;
-      const {x,y}=discPoint(cx,centerY,inside?innerX:outerX,inside?innerY:outerY,deg);
-      const box=rectAt(x,y,size+3,size+3);
-      for(const other of occupied)score+=collision(box,other,compact?5:14)*2;
-      occupied.push(box);
-      return {...pt,x,y,deg,disc:box};
-    });
-    // Reserve positions around the center first. Try the natural baseline,
-    // then outboard captions, followed by inboard or top labels.
-    for(const p of pts){
-      const {x,y,cw,ch,inside}=p;
-      const dx=(size+cw)/2+(compact?7:13),dy=(size+ch)/2+(compact?7:12);
-      const sign=x>cx?1:-1;
-      const alignSide=!compact&&inside&&both&&lists[0].length===4&&y>centerY;
-      const alignTop=!compact&&!inside&&y<centerY&&Math.abs(x-cx)>.24*w;
-      const choices=[[0,dy,alignTop||alignSide?4:0],[0,-dy,alignTop?0:6],[sign*dx,0,alignSide?0:6],[-sign*dx,0,8],
-        [sign*cw*.15,dy,3],[-sign*cw*.15,dy,4],[sign*cw*.15,-dy,7],[-sign*cw*.15,-dy,9],[sign*cw*.30,dy,10],[sign*cw*.30,-dy,11]];
-      let best=Infinity;
-      for(const [a,b,cost] of choices){
-        const u=clamp(cw/2+4,x+a,w-cw/2-4),v=y+b;
-        if(!b && Math.abs(u-x)<dx-1)continue;
-        const box=rectAt(u,v,cw,ch);
-        let val=cost+(Math.abs(u-x-a)>.2?4:0);
-        val+=Math.max(0,4-box.y,box.b-ah+4)*cw*4;
-        for(const q of occupied)if(q!==p.disc)val+=collision(box,q,compact?4:10);
-        if(val<best){
-          best=val;
-          p.labelX=u-x;
-          p.labelY=v-y;
-          p.box=box;
-          p.side=a&&b===0?Math.sign(a):0;
-        }
-      }
-      occupied.push(p.box);
-      score+=best;
-    }
-    return {score,pts,size};
-  }
-  let best=solve(baseSize,0,0);
-  if(best.score>18){
-    const steps=compact?[0,-5,5,-10,10,-16,16]:[0,-7,7,-13,13];
-    for(const factor of [1,.93,.86,.8]){
-      for(const a of steps)for(const b of steps){
-        const shift=(i,d)=>base[i].length?clamp(-base[i][0].angle,d,359-base[i].at(-1).angle):0;
-        const option=solve(baseSize*factor,shift(0,a),shift(1,b));
-        if(option.score<best.score)best=option;
-      }
-      if(best.score<35)break;
-    }
-  }
-  return {...best,cx,centerY,rootSize,titleSize,titleLines,heroWidth,outerX,outerY,innerX,innerY,typeSize,controls};
+// Continue each half-orbit past its last record, rounding off the ends
+// inside the available height, clear of the controls above and below.
+function halfOrbit(cx,cy,dir,rx,ry,spread,size){
+  const k=spread/ry, u=Math.sqrt(1-k*k);
+  const x=cx+dir*rx*u;
+  const reach=size*.5+4;
+  const end=x-dir*.6*reach*rx*k/(ry*u);
+  const gap=cx+dir*rx*.06,handle=cx+dir*rx*.45;
+  const top=cy-spread-reach,bottom=cy+spread+reach;
+  return `M${gap} ${top}C${handle} ${top} ${end} ${top} ${x} ${cy-spread}
+    A${rx} ${ry} 0 0 ${dir>0?1:0} ${x} ${cy+spread}
+    C${end} ${bottom} ${handle} ${bottom} ${gap} ${bottom}`;
 }
+// The left arc feeds the hub and the right arc leaves it. Read each
+// arc in year order, even when filtering leaves only one branch.
 function drawOrbit(ctx){
   if(mega())return orbitLibrary(ctx);
-  const {n,up,down,compact}=ctx;
-  const {cx,centerY:cy,rootSize,titleSize,titleLines,heroWidth,outerX,outerY,innerX,innerY,typeSize,pts,size,controls}=orbLayout(ctx);
-  let paths='',html='';
-  const hole=(x,y,w,h)=>`<rect x="${x-w/2-4}" y="${y-h/2-4}" width="${w+8}" height="${h+8}" rx="4" fill="black"/>`;
-  const labelH=(compact?22:30)+titleSize*1.07*titleLines;
-  let holes=hole(cx,cy+rootSize/2+labelH/2+5,heroWidth,labelH);
-  if(up.length)paths+=track(cx,cy,innerX,innerY,'inner');
-  if(down.length)paths+=track(cx,cy,outerX,outerY,'outer');
-  for(const isIn of [true,false]){
-    const rx=isIn?innerX:outerX,ry=isIn?innerY:outerY;
-    const selected=pts.filter(p=>p.inside===isIn);
-    for(const side of [-1,1]){
-      const x=cx+side*rx;
-      if(!selected.some(p=>Math.abs(p.x-x)<size*.62&&Math.abs(p.y-cy)<size*.65))
-        paths+=`<path class="orbit-chevron" transform="translate(${x} ${cy})" d="M-3 -2L0 2L3 -2"/>`;
-    }
-    selected.forEach(({x,y,m,deg,labelX,labelY,cw,ch,side})=>{
-      const fromX=isIn?x:cx,toX=isIn?cx:x,fromY=isIn?y:cy,toY=isIn?cy:y;
-      const dx=toX-fromX,dy=toY-fromY;
-      paths+=`<g class="wire orbit-wire ${shelfOf(m)}" data-link="${m.id}"><path d="M${fromX} ${fromY}q${dx*.5-dy*.12} ${dy*.5+dx*.12} ${dx} ${dy}"/><path class="orbit-sweep" d="${arc(cx,cy,rx,ry,deg-19,deg+19)}"/></g>`;
-      holes+=hole(x+labelX,y+labelY,cw,ch);
-      const tag=`<span class="orb-caption${side>0?' align-l':side<0?' align-r':''}" style="width:${px(cw)};top:calc(50% + ${px(labelY)});left:calc(50% + ${px(labelX)});--fs:${px(typeSize)}"><strong>${esc(m.title)}</strong>${eyebrow(m)}</span>`;
-      html+=nodeButton(m,'satellite '+(isIn?'incoming':'outgoing'),loc(x,y,size,size),record(m)+tag,m.title.length>25);
-    });
+  const {w,h,cx,n,up,down,compact,overview}=ctx;
+  const heading=overview?0:compact?36:42;
+  const limit=compact?clamp(2,Math.floor((h-heading-37)/99),5):clamp(3,Math.floor((h-heading)/85),9);
+  const hasPager=!overview&&(up.length>limit||down.length>limit);
+  const below=compact&&hasPager?37:4;
+  const available=h-heading-below;
+  const lists=[up,down].map((list,i)=>overview?list:paged(list,limit,i));
+  const longest=Math.max(1,...lists.map(list=>list.length));
+  const slot=available/longest;
+  const ratio=Math.min(w/(compact?390:1280),h/(compact?460:510));
+  const fs=compact?clamp(10.75,ratio*11.7,13):clamp(12,ratio*15,17);
+  const cw=compact?Math.min(w*.302,136):clamp(110,w*.146,221);
+  const rows=compact&&!overview?Math.max(1,...lists.flat().map(m=>typeFit(m.title,cw,fs,10.5,2,'Inter').lines)):0;
+  const caption=rows?Math.ceil(rows*1.19*fs+21):0;
+  const size=overview?Math.min(w*.095,slot*.74,80):compact?
+    clamp(31,Math.min(48*ratio,slot-caption-12),60):clamp(40,Math.min(78*ratio,slot*.76),93);
+  const rootSize=overview?Math.min(w*.225,h*.32):compact?clamp(66,ratio*90,116):clamp(95,ratio*171,213);
+  const maxWidth=compact?Math.min(w*.32,174):Math.min(w*.255,365);
+  const fit=typeFit(n.title,maxWidth,compact?clamp(16,ratio*20,24):clamp(22,ratio*32,38),compact?13.5:17,3);
+  const heroWidth=clamp(92,textWidth(n.title,fit.size,'Spectral',700)+6,maxWidth);
+  const pad=compact?6:clamp(10,w*.018,42);
+  const margin=overview?10:compact?cw*.41+pad:cw+pad+14;
+  const rx=compact&&!overview?cx-margin:cx-size/2-margin;
+  const cy=up.length||down.length?heading+(available-caption)/2:h/2-36;
+  const spread=(available-caption-size)/2-(compact?6:12);
+  const ry=spread/(compact?.66:.76);
+  let paths='',holes='',html='';
+  function maskText(x,y,width,height){
+    holes+=`<rect x="${x-width/2-3}" y="${y-height/2-3}" width="${width+6}" height="${height+6}" rx="4" fill="black"/>`;
   }
-  const style=loc(cx,cy,rootSize,rootSize)+`--hw:${px(heroWidth)};--ts:${px(titleSize)};`;
+  [up,down].forEach((list,side)=>{
+    if(!list.length)return;
+    const dir=side?1:-1;
+    const titles=lists[side];
+    const count=titles.length;
+    const hx=cx+dir*w*.25;
+    if(!overview){
+      const controls=pager(side,list.length,limit,true);
+      html+=`<div class="placed group-head arc-head" style="${loc(hx,heading/2)}">${branchButton(list,side,n)}${compact?'':controls}</div>`;
+      if(compact&&controls)html+=`<div class="placed arc-pages" style="${loc(hx,h-below/2)}">${controls}</div>`;
+    }
+    paths+=`<path class="orbit-track" d="${halfOrbit(cx,cy,dir,rx,ry,spread,size)}"/>`;
+    const span=clamp(count===2?.57:count===3?.83:1,(count-1)*(size+caption+9)/(2*spread),1);
+    titles.forEach((m,i)=>{
+      const pos=count===1?0:(2*i/(count-1)-1)*span;
+      const dy=pos*spread;
+      const y=cy+dy;
+      const x=cx+dir*rx*Math.sqrt(1-(dy/ry)**2);
+      const angle=Math.acos(-dy/ry)*180/Math.PI;
+      // End just outside the vinyl, so the tip stays visible at rest.
+      const r=rootSize/2,ax=cx+dir*(r*Math.sqrt(1-(pos*.68)**2)+10),ay=cy+pos*r*.68;
+      const bx=x-dir*(size/2+7),by=y;
+      const [x1,y1,x2,y2]=side?[ax,ay,bx,by]:[bx,by,ax,ay];
+      let bend=(x1+x2)/2;
+      if(!overview&&dy>r){
+        const skirt=cx+dir*Math.max(Math.abs(bend-cx),heroWidth/2+(compact?14:20));
+        // Keep the final tangent pointing right on short phone routes.
+        bend=clamp(x1+3,skirt,x2-3);
+      }
+      const line=`M${x1} ${y1}C${bend} ${y1},${bend} ${y2},${x2} ${y2}`;
+      const sweep=arc(cx,cy,rx,ry,dir*(angle-10),dir*(angle+10));
+      paths+=`<g class="wire orbit-wire ${shelfOf(m)}" data-link="${m.id}"><path class="spoke" d="${line}" marker-end="url(#arrow-${m.shelf})"/><path class="orbit-sweep" d="${sweep}"/></g>`;
+      let tag='';
+      if(!overview){
+        const width=compact?clamp(72,textWidth(m.title,fs)+6,cw):Math.min(cw+rx-Math.abs(x-cx),Math.max(cw,textWidth(m.title,fs)+6));
+        const label=typeFit(m.title,width,fs,compact?10.5:11.5,2,'Inter');
+        const lx=compact?cx+dir*Math.min(cx-width/2-pad,Math.max((heroWidth+width)/2+6,Math.abs(x-cx))):x+dir*(size/2+width/2+14);
+        const ly=compact?y+size/2+8:y;
+        const labelH=label.size*1.19*label.lines+(compact?13:16);
+        maskText(lx,ly+(compact?labelH/2:0),width,labelH);
+        const align=compact?' below':side?' align-l':' align-r';
+        tag=`<span class="orb-caption${align}" style="width:${px(width)};left:calc(50% + ${px(lx-x)});top:calc(50% + ${px(ly-y)});--fs:${px(label.size)}"><strong>${esc(m.title)}</strong>${eyebrow(m)}</span>`;
+      }
+      html+=nodeButton(m,'satellite '+(side?'outgoing':'incoming'),loc(x,y,size,size),record(m)+tag,m.title.length>25);
+    });
+  });
+  const style=loc(cx,cy,rootSize,rootSize)+`--hw:${px(heroWidth)};--ts:${px(fit.size)};`;
+  const labelH=fit.size*1.07*fit.lines+(compact?18:25);
+  maskText(cx,cy+rootSize/2+(compact?10:14)+labelH/2,heroWidth,labelH);
   html+=nodeButton(n,'satellite hub',style,record(n,true)+`<span class="orb-caption"><strong>${esc(n.title)}</strong>${eyebrow(n)}</span>`,n.title.length>24);
-  if(controls)html+=`<div class="orbit-pagination">${controls}</div>`;
-  return svg(`<defs><mask id="orbit-space" maskUnits="userSpaceOnUse" x="0" y="0" width="${ctx.w}" height="${ctx.h}"><rect width="100%" height="100%" fill="white"/>${holes}</mask></defs><g class="orbit-lines" mask="url(#orbit-space)">${paths}</g>`)+html;
+  const mask=`<defs><mask id="orbit-space" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><rect width="100%" height="100%" fill="white"/>${holes}</mask></defs>`;
+  return svg(orbitArrows(compact?8:10)+mask+`<g class="orbit-lines" mask="url(#orbit-space)">${paths}</g>`)+html;
 }
 
 /* A catalog turntable. Each ring holds one shelf, in release order. On
@@ -2370,16 +2378,26 @@ function orbitLibrary(ctx){
 
   const titleH=fs*1.08*Math.min(2,titleFit.lines);
   const labelH=titleH+26;
-  const dia=packed?Math.min(innerX*1.18,innerY*1.15,106):Math.min(innerY*.97,innerX*.56,1.545*innerY-labelH);
-  const centerY=cy-(packed?0:labelH*.54+4);
   const ringSize=Math.min(stepX,stepY);
-  function connect(m,x,y){
+  const size=packed?clamp(13,ringSize*.78,30):clamp(17,ringSize*.89,34);
+  // Leave a full arrow's length even on the shortest Music routes.
+  const free=Math.min(innerX,innerY)-size/2-(packed?9:11);
+  const cutout=packed?Math.min(free,innerX*.72,innerY*.70,64):Math.min(free,innerY*.82);
+  const dia=packed?Math.min((cutout-5)*2,106):Math.min(innerY*.97,innerX*.56,(cutout-11)*2-1.08*labelH);
+  const centerY=cy-(packed?0:labelH*.54+4);
+  const hubX=packed?cutout:innerX*.82;
+  function connect(m,x,y,size){
     const dx=x-cx,dy=y-cy;
     const source=n.up.includes(m);
-    const qx=cx+dx*.54-dy*.145,qy=cy+dy*.54+dx*.145;
-    const start=`${cx} ${cy}`,end=`${x} ${y}`;
+    // Clip both ends geometrically, so neither mask nor jacket eats the arrow.
+    const distance=Math.hypot(dx,dy);
+    const from=1/Math.hypot(dx/hubX,dy/cutout)+1/distance;
+    const to=1-(size/2+2)/distance;
+    const mid=(from+to)/2,curve=(to-from)*(packed&&source?-.19:.19);
+    const qx=cx+dx*mid-dy*curve,qy=cy+dy*mid+dx*curve;
+    const start=`${cx+dx*from} ${cy+dy*from}`,end=`${cx+dx*to} ${cy+dy*to}`;
     const path=`M${source?end:start}Q${qx} ${qy} ${source?start:end}`;
-    return `<path class="chord ${shelfOf(m)} ${source?'comes':'goes'}" data-link="${m.id}" d="${path}"/>`;
+    return `<path class="chord ${shelfOf(m)} ${source?'comes':'goes'}" data-link="${m.id}" d="${path}" marker-end="url(#arrow-${m.shelf})"/>`;
   }
   groupsByShelf.forEach((shelf,k)=>{
     const s=order[k],sx=innerX+stepX*k,sy=innerY+stepY*k;
@@ -2403,10 +2421,9 @@ function orbitLibrary(ctx){
       const rel=list.filter(m=>linked.has(m));
       const lead=list.includes(n)?n:rel[0]||list[0];
       const cls=markerClass(lead,ctx);
-      if(rel.length)rel.forEach(m=>chords+=connect(m,x,y));
+      rel.forEach(m=>chords+=connect(m,x,y,size));
       const loud=cls==='direct'||cls==='current';
       if(packed){
-        const size=clamp(13,ringSize*.78,30);
         const d=Math.min(ringSize*.99,42);
         const fill=`<span class="orbit-count">${list.length}</span>`;
         const style=loc(x,y,d,d)+'--diam:'+px(size)+';';
@@ -2415,7 +2432,6 @@ function orbitLibrary(ctx){
         else html+=packet(list,'placed '+className+' shelf-'+s,style,fill,shelves[s]+' · '+periods[i][2],spanYear(list)+' · Oldest first');
       }else{
         const hit=Math.min(.96*ringSize+5,Math.min(sx,sy)*Math.PI*2/shelf.length);
-        const size=clamp(17,ringSize*.89,34);
         const content=loud?print(lead):'';
         const face=`<span class="record-dot">${content}</span>`;
         html+=nodeButton(lead,'track-record '+cls,loc(x,y,hit,hit)+'--diam:'+px(size)+';',face,true);
@@ -2437,13 +2453,14 @@ function orbitLibrary(ctx){
       const label=i?'Influenced':list.length===1?'Source':'Sources';
       const id=registerGroup(list,label,i?'Works influenced by '+titleOf(n):'Works that influenced '+titleOf(n));
       const dx=innerX*.526;
-      html+=`<button ${list.length?'data-group="'+id+'"':'disabled'} class="placed hub-links" style="${loc(cx+(i?1:-1)*dx,cy-(cy-centerY)*.47)}"><b>${list.length}</b>${label}${slivers(list)}</button>`;
+      const short=h<500;
+      const y=Math.min(cy-(cy-centerY)*.47,centerY+dia/2-(short?15:23));
+      html+=`<button ${list.length?'data-group="'+id+'"':'disabled'} class="placed hub-links${short?' short':''}" style="${loc(cx+(i?1:-1)*dx,y)}"><b>${list.length}</b>${label}${slivers(list)}</button>`;
     });
   }
-  const cutout=packed?dia*.61:innerY*.88;
   if(!packed)rings+=`<ellipse class="inner-label" rx="${innerX*.82}" ry="${cutout}" cx="${cx}" cy="${cy}"/>`;
   const mask=`<defs><mask id="chord-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><rect width="100%" height="100%" fill="white"/><ellipse cx="${cx}" cy="${cy}" rx="${packed?cutout:innerX*.82}" ry="${cutout}" fill="black"/></mask></defs>`;
-  return svg(mask+rings+`<g mask="url(#chord-mask)">${chords}</g>`)+html;
+  return svg(orbitArrows(packed?6:8)+mask+rings+`<g mask="url(#chord-mask)">${chords}</g>`)+html;
 }
 
 /* Signal Lines. Vertical time, categorical shelf tracks. A compact stop
@@ -2779,9 +2796,8 @@ function introduceCatalog(){
     });
     $$('[data-link]',world).forEach((path,i)=>{
       const len=Math.ceil(path.getTotalLength())+1;
-      const reverse=path.classList.contains('comes');
       opening.push(path.animate([
-        {strokeDasharray:len+' '+len,strokeDashoffset:(reverse?-len:len)+'',opacity:.12},
+        {strokeDasharray:len+' '+len,strokeDashoffset:String(len),opacity:.12},
         {strokeDasharray:len+' '+len,strokeDashoffset:'0',opacity:.8}
       ],{duration:780,delay:i*42,easing:'ease-out',fill:'backwards'}));
     });
