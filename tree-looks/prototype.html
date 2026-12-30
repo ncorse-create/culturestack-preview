@@ -9,10 +9,10 @@
 <title>Work details · Culture Stack</title>
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="culture-stack.png">
-<link rel="stylesheet" href="prototype.css?v=6">
+<link rel="stylesheet" href="prototype.css?v=7">
 <script defer src="catalog.js"></script>
 <script defer src="genre-data.js?v=4"></script>
-<script defer src="prototype.js?v=6"></script>
+<script defer src="prototype.js?v=7"></script>
 </head>
 <body data-theme="dark" data-look="1" data-mode="mega" data-screen="work">
 <header class="mast">
@@ -49,7 +49,7 @@
       <div class="heading">
         <div class="title-line"><h1 id="lookTitle">Mega Tree</h1>
           <span id="miniStats"></span>
-          <button class="guide" data-action="guide" title="How to read this view" aria-label="How to read this view"><i data-icon="help"></i><span>How to read</span></button></div>
+        </div>
         <p id="subtitle"></p>
       </div>
       <div class="mode-tools">
@@ -65,10 +65,11 @@
         </div>
         <div id="scope" role="group" aria-label="Media shelves"></div>
         <div class="tool-actions">
+          <button class="shelf-details" data-action="current" hidden><i data-icon="details"></i>Details</button>
           <button class="show-all" data-action="deselect" title="Deselect and show every shelf" hidden><i data-icon="web"></i>Show all</button>
           <button class="spin" data-action="spin" hidden></button>
           <button class="find" data-action="find" title="Search the catalog"><i data-icon="search"></i>Find a title <kbd>/</kbd></button>
-          <button class="recenter compact-recenter" data-action="reset" aria-label="Recenter" title="Recenter"><i data-icon="fit"></i><span>Recenter</span></button>
+          <button class="icon-btn more-tools" id="moreTools" aria-label="More tree options" title="More tree options" aria-controls="treeMenu" aria-haspopup="menu" aria-expanded="false"><i data-icon="more"></i></button>
         </div>
       </div>
       <div id="plot" role="region" aria-label="Map. Drag to pan. Scroll or pinch to zoom. Select a title to see its connections. Select it again for details.">
@@ -85,10 +86,16 @@
             <button data-action="reset" id="percent" aria-label="Fit map" title="Fit map (0)">100%</button>
             <button data-action="in" aria-label="Zoom in" title="Zoom in (+)"><i data-icon="plus"></i></button>
           </div>
-          <button data-action="reset" class="recenter full-recenter" title="Recenter (0)"><i data-icon="fit"></i>Recenter</button>
         </div>
       </footer>
     </section>
+    <div id="treeMenu" role="menu" aria-label="Tree options" hidden>
+      <button role="menuitemcheckbox" data-action="sort" aria-checked="false"><i data-icon="rows"></i>Sort by shelf<span class="toggle"></span></button>
+      <button role="menuitem" data-action="bookshelf"><i data-icon="shelf"></i>Open Bookshelf</button>
+      <button role="menuitem" data-action="current"><i data-icon="details"></i>View details</button>
+      <button role="menuitem" data-action="guide"><i data-icon="help"></i>How to read</button>
+      <button role="menuitem" data-action="reset"><i data-icon="fit"></i>Recenter</button>
+    </div>
   </main>
   <div class="homebar" aria-hidden="true"></div>
   <div class="layer" id="layer" hidden></div>

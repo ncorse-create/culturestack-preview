@@ -1460,3 +1460,36 @@ body[data-mode=mega] .hub.short .planet-caption strong{font-size:17px}
 body[data-mode=mega] .hub.short .credit{display:none}
 body[data-mode=mega] .station-text strong{max-width:100%;overflow-wrap:anywhere}
 .station-text.snug{left:-3px;right:-3px}
+
+/* The option sheet lives outside the clipped, pannable canvas. */
+.more-tools,.shelf-details{height:36px;border:1px solid var(--line2);background:var(--surface);color:var(--body)}
+.more-tools{width:36px;font-size:20px}
+.shelf-details{padding-inline:12px;font-size:12px;gap:6px}
+.more-tools[aria-expanded=true],body[data-sorted=true] .more-tools{color:var(--accent);border-color:var(--accent);background:var(--accentSoft)}
+#treeMenu{position:absolute;z-index:40;background:var(--surface);border:1px solid var(--line2);border-radius:17px;padding:6px;width:min(232px,100% - 16px);box-shadow:0 10px 46px #0003,0 2px 6px #0001;overflow:auto;overscroll-behavior:contain}
+#treeMenu>button{width:100%;height:43px;justify-content:flex-start;gap:12px;padding:0 12px;border-radius:11px;font-size:13px;font-weight:500}
+#treeMenu .ico{font-size:18px;color:var(--textSoft)}
+#treeMenu button:is(:hover,:focus-visible){background:var(--surface2);color:var(--text)}
+#treeMenu button:focus-visible{outline-offset:-2px}
+#treeMenu .toggle{width:31px;height:19px;padding:3px;border-radius:20px;background:var(--line2);margin-left:auto}
+.toggle:before{content:"";display:block;background:var(--text);width:13px;height:13px;border-radius:50%}
+#treeMenu [aria-checked=true] .toggle{background:var(--accent)}
+[aria-checked=true] .toggle:before{transform:translateX(12px);background:var(--bg)}
+#treeMenu .zoom{width:100%;height:44px;margin-top:4px;border-radius:11px;background:var(--surface2)}
+#treeMenu .zoom button{flex:1;border-radius:10px}
+#treeMenu #percent{flex:1.5}
+body.mobile-map .controls{display:none}
+body.mobile-map .tools{display:flex;justify-content:space-between;min-height:36px}
+body[data-sorted=true] .overview-wire{opacity:.29;stroke-width:1}
+body[data-mode=tree] .branch-tile .print-wrap,body[data-bookshelf=true] .volume .print-wrap{outline:1.5px solid var(--shelf);outline-offset:1px}
+body[data-bookshelf=true] .volume strong{overflow-wrap:anywhere}
+body[data-bookshelf=true] .shelf-board{background:linear-gradient(var(--line2),var(--surface3))}
+body[data-bookshelf=true] .volume.is-hot .print-wrap{box-shadow:0 0 19px color-mix(in srgb,var(--shelf) 34%,transparent)}
+@container device (max-width:1190px){
+ body[data-bookshelf=true] .find{width:38px;padding:0;justify-content:center;gap:0;font-size:0}
+ body[data-bookshelf=true] .find kbd{display:none}
+}
+@container device (max-width:960px){
+ body[data-bookshelf=true] #scope{display:none}
+ body[data-bookshelf=true] .toolbar{grid-template-columns:minmax(0,1fr) auto}
+}

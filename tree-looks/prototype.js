@@ -139,6 +139,7 @@ const state={
   look:[1,2,3,4].includes(+rawLook)?+rawLook:Math.max(1,slugs.indexOf(rawLook)),mode:initialMode,
   theme:params.get('theme')==='light'?'light':'dark',frame:params.get('frame')==='1',
   browse:neutralStart||params.get('browse')==='1',selected:neutralStart?null:initialMode==='genre'?startTag.id:start.id,
+  sorted:params.get('sort')==='shelf',book:params.get('bookshelf')==='1',fromShelf:false,
   resume:false,via:null,pages:[0,0],zoom:1,x:0,y:0
 };
 const onMap=()=>state.screen==='map';
@@ -152,6 +153,21 @@ const phoneUI=()=>phone()||(mobileInput.matches&&Math.min(innerWidth,innerHeight
 const paperOnly=()=>onMap()&&state.mode==='tree'&&phoneUI();
 const orbitAvailable=()=>hasOverview()&&!phone()&&!mobileInput.matches;
 const active=()=>item(state.selected);
+const desktop=()=>!phoneUI()&&!mobileInput.matches;
+const canSort=()=>desktop()&&mega()&&state.look===1;
+const canReadShelf=()=>desktop()&&mega()&&state.look===4&&!browsing()&&!!active();
+// The old timeline remains a renderer, independent of the selected tab.
+const layoutLook=()=>state.look===1&&(state.mode==='tree'&&!phoneUI()||canSort()&&state.sorted)?3:state.look;
+function normalizeView(){
+  if(state.look===2&&!orbitAvailable())state.look=lastSharedLook;
+  if(state.mode==='tree'&&(paperOnly()||state.look===3))state.look=1;
+  if(mega()&&desktop()&&state.look===3){state.look=1;state.sorted=true}
+  if(mega()&&!desktop()&&state.sorted&&state.look===1)state.look=3;
+  if(!canSort())state.sorted=false;
+  if(!canReadShelf())state.book=false;
+  if(!state.book)state.fromShelf=false;
+  if(state.look!==2)lastSharedLook=state.look;
+}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let paused=reducedMotion.matches;
 try{paused=paused||localStorage.getItem('cs.orbit.paused')==='true'}catch{}
@@ -214,7 +230,7 @@ function nodeButton(n,cls,style,content,tip=false){
   const rank=browsing()?'available':selected?'selected':isRelated(a,n)?'linked':
     mega()&&influencePaths(a).indirect.has(n)?'indirect':'context';
   const where=genre()?({available:'',selected:'Selected. Open details. ',linked:a?.up.includes(n)?'Root. ':'Branch. ',context:'Other group. '}[rank]):
-    {available:'',selected:'Selected. Open details. ',linked:a?.up.includes(n)?'Source. ':'Inspired work. ',indirect:'Indirect connection. ',context:'Other release. '}[rank];
+    {available:'',selected:canReadShelf()&&!state.book?'Selected. Open Bookshelf. ':'Selected. Open details. ',linked:a?.up.includes(n)?'Source. ':'Inspired work. ',indirect:'Indirect connection. ',context:'Other release. '}[rank];
   return `<button data-id="${n.id}" aria-pressed="${selected}" ${tip?'data-tip="1"':''} aria-label="${where}${nameOf(n)}" class="node ${shelfOf(n)} ${rank} ${cls}" style="${style}">${content}</button>`;
 }
 const pageCount=(list,limit)=>Math.ceil(list.length/limit);
@@ -278,7 +294,7 @@ function typeFit(text,width,size,minimum,lines=2,family='Spectral'){
 
 // The distinction between shelf and catalog stays visible after the tour.
 function readingKey(){
-  const small=phone();
+  const small=phone()||paperOnly();
   if(genre()){
     const origin=small?'above':'on the left',child=small?'below':'on the right';
     const branchKey=small?['Year','Branch']:['Branch','Year'];
@@ -295,24 +311,87 @@ function readingKey(){
       3:['Lines flow from roots '+origin+' to branches '+child+'.',...(small?['Year','Branch']:['Branch','Year'])],
       4:[small?'Roots above, branches below. Select a group again for its works.':'Roots on the top shelf, branches below. Each row runs in release order.','Year','Branch']
     };
-    return (browsing()?overview:focus)[state.look];
+    return (browsing()?overview:focus)[layoutLook()];
   }
+  if(state.book)return ['Bookshelf · Click the center cover for details or another work to follow its links.',
+    ...(active().up.length&&active().down.length?['Influence','Shelf']:['Year','Influence'])];
   const axis=small?['Shelf','Year']:['Year','Shelf'];
+  if(state.sorted)return ['Sorted by shelf. Read each row from earlier works on the left to later works on the right.',...axis];
   const flow=small?'Sources above, inspired works below.':'Sources on the left, inspired works on the right.';
   const time=small?'Earlier above, later below.':'Earlier on the left, later on the right.';
   if(browsing()){
-    if(state.look===2)return ['Each ring follows one shelf clockwise by year. Select a cover to trace its links.','Shelf','Year'];
-    if(state.look===1)return [time+' Select a cover to follow its branches.',...(small?['Branch','Year']:['Year','Branch'])];
-    if(state.look===3)return [time+' Select a work to trace its connections.',...axis];
+    if(layoutLook()===2)return ['Each ring follows one shelf clockwise by year. Select a cover to trace its links.','Shelf','Year'];
+    if(layoutLook()===1)return [time+' Select a cover to follow its branches.',...(small?['Branch','Year']:['Year','Branch'])];
+    if(layoutLook()===3)return [time+' Select a work to trace its connections.',...axis];
     return ['Shelves across, years down. Select a cover to see the works connected to it.','Shelf','Year'];
   }
-  if(state.look===1)return [flow,...(small?['Year','Influence']:['Influence','Year'])];
-  if(state.look===2)return ['Direct links sit inside. Other releases circle them clockwise by year.','Shelf','Year'];
-  if(state.look===3)return [time+(small?(mega()?' Dots mark other releases.':''):
+  if(canReadShelf()&&!state.book)return ['Click the selected cover again for Bookshelf or its title above the map for details.','Shelf','Year'];
+  if(layoutLook()===1)return [flow,...(small?['Year','Influence']:['Influence','Year'])];
+  if(layoutLook()===2)return ['Direct links sit inside. Other releases circle them clockwise by year.','Shelf','Year'];
+  if(layoutLook()===3)return [time+(small?(mega()?' Dots mark other releases.':''):
     mega()?' Choose a dot to change the focus.':' Each branch is a direct link.'),...(mega()?axis:small?['Branch','Year']:['Year','Branch'])];
   if(!mega())return [(small?'Sources above, inspired works below.':'Read each shelf in release order. Sources sit above the works that followed.'),'Year','Influence'];
   return [small?'Years run down. Outlined covers are connected.':'Years run down each shelf. Large covers show direct links. Dashed lines follow the chain.','Shelf','Year'];
 }
+const more=$('#moreTools'),menu=$('#treeMenu'),zoomButtons=$('.zoom');
+function syncMenu(){
+  const sort=$('[data-action=sort]',menu);
+  sort.hidden=!canSort();
+  sort.setAttribute('aria-checked',String(state.sorted));
+  more.title=state.sorted?'Tree options · Sorted by shelf':'More tree options';
+  $('[data-action=bookshelf]',menu).hidden=!canReadShelf()||state.book;
+  $('[data-action=current]',menu).hidden=browsing()||state.book;
+  $('.shelf-details').hidden=!state.book;
+  const holder=phoneUI()?menu:$('.controls');
+  if(zoomButtons.parentElement!==holder){
+    holder.append(zoomButtons);
+    for(const btn of $$('button',zoomButtons)){
+      if(phoneUI())btn.setAttribute('role','menuitem');
+      else btn.removeAttribute('role');
+    }
+  }
+}
+function closeMenu(restore=false){
+  if(menu.hidden)return;
+  menu.hidden=true;
+  more.setAttribute('aria-expanded','false');
+  if(restore)more.focus({preventScroll:true});
+}
+function positionMenu(){
+  if(menu.hidden)return;
+  const host=device.getBoundingClientRect(),b=more.getBoundingClientRect();
+  const left=Math.max(8,host.left+8),right=Math.min(innerWidth,host.right)-8;
+  const top=Math.max(8,host.top+8),bottom=Math.min(innerHeight,host.bottom)-8;
+  menu.style.maxHeight=px(bottom-top);
+  const x=clamp(left,b.right-menu.offsetWidth,right-menu.offsetWidth);
+  const y=b.bottom+6+menu.offsetHeight<=bottom?b.bottom+6:Math.max(top,b.top-menu.offsetHeight-6);
+  menu.style.left=px(x-host.left);
+  menu.style.top=px(y-host.top);
+}
+function menuItems(){
+  return $$('button:enabled',menu).filter(el=>el.getClientRects().length);
+}
+function openMenu(last=false){
+  closeFan();clearHover();
+  menu.hidden=false;
+  more.setAttribute('aria-expanded','true');
+  positionMenu();
+  menuItems().at(last?-1:0)?.focus({preventScroll:true});
+}
+function menuKey(e){
+  if(menu.hidden){
+    if(e.target!==more||!['ArrowDown','ArrowUp'].includes(e.key))return false;
+    e.preventDefault();openMenu(e.key==='ArrowUp');return true;
+  }
+  if(e.key==='Tab'){closeMenu(true);return true}
+  if(e.key==='Escape'){e.preventDefault();closeMenu(true);return true}
+  const items=menuItems(),i=items.indexOf(document.activeElement);
+  const next={ArrowDown:(i+1)%items.length,ArrowUp:(i+items.length-1)%items.length,Home:0,End:items.length-1}[e.key];
+  if(next!==undefined){e.preventDefault();items[next].focus()}
+  return true;
+}
+window.addEventListener('scroll',positionMenu,{passive:true});
+window.addEventListener('resize',positionMenu);
 function syncSpin(){
   const button=$('.spin');
   button.hidden=state.look!==2;
@@ -329,11 +408,9 @@ function syncHeader(){
     state.browse=true;
     state.selected=null;
   }
-  if(paperOnly())state.look=1;
-  if(onMap()&&state.look===2&&!orbitAvailable())state.look=lastSharedLook;
-  if(state.look!==2)lastSharedLook=state.look;
+  if(onMap())normalizeView();
   const {look,mode,theme,frame,screen}=state;
-  Object.assign(body.dataset,{look,mode,screen,browse:String(browsing()),theme});
+  Object.assign(body.dataset,{look,mode,screen,browse:String(browsing()),theme,sorted:String(state.sorted),bookshelf:String(state.book)});
   $('.entries').hidden=onMap();
   $('.looks').hidden=!onMap()||paperOnly();
   body.classList.toggle('paper-only',paperOnly());
@@ -352,17 +429,21 @@ function syncHeader(){
   if(!onMap())return;
   const {n,up,down,linked,indirect,relevant,list}=selection();
   for(const btn of $$('.looks button')){
-    btn.hidden=paperOnly()&&btn.dataset.look!=='1'||btn.dataset.look==='2'&&!orbitAvailable();
+    const key=btn.dataset.look;
+    btn.hidden=paperOnly()&&key!=='1'||key==='2'&&!orbitAvailable()||
+      key==='3'&&(mode==='tree'||mega()&&desktop());
   }
   $('#subtitle').hidden=phoneUI();
   $('.find').hidden=phoneUI();
   syncSpin();
+  syncMenu();
   const [text,horiz,vert]=readingKey();
   $('#lookTitle').textContent=mapNames[mode];
   $('#subtitle').textContent=n&&!linked.size?
     'This work has no direct links on the '+shelves[n.shelf]+' shelf.' : text;
   document.title=lookNames[look]+' · '+mapNames[mode]+' · Culture Stack';
   $$('button[data-look]').forEach(btn=>btn.setAttribute('aria-pressed',String(look)===btn.dataset.look));
+  if(state.book)document.title='Bookshelf · '+n.title+' · Mega Tree';
   const polar=look===2;
   $('#legend').innerHTML=polar?
     `<span class="legend-part"><b>◎</b>${horiz}</span><span class="legend-part"><b>↻</b>${vert}</span>`:
@@ -383,6 +464,7 @@ function syncHeader(){
   $('.find').innerHTML=icon('search')+searchLabel+' <kbd>/</kbd>';
   $('.find').title=searchLabel;
   plot.setAttribute('aria-label','Drag to pan. Scroll or pinch to zoom. Select a '+(genre()?'group':'title')+' to see its connections. Select it again for details.');
+  if(canReadShelf()&&!state.book)plot.setAttribute('aria-label','Click the selected cover for Bookshelf or its title in the toolbar for details.');
   $('#crumbs').setAttribute('aria-label',genre()?'Selected group':'Selected work');
   const group=mega()?order:[root.shelf];
   const symbols=group.map(s=>`<button data-search-shelf="${s}" class="shelf-${s} ${relevant.has(s)?'':'inactive'}" aria-label="${searchLabel} in ${shelves[s]}" title="${searchLabel} in ${shelves[s]}">${icon(s)}</button>`).join('');
@@ -391,7 +473,7 @@ function syncHeader(){
     (hasOverview()?'':`<span>${sources} ${icon('arrow')} ${down.length} inspired</span>`);
   $('.show-all').hidden=!hasOverview()||browsing();
   $('.show-all').title=genre()?'Show all groups on this shelf':'Deselect and show every shelf';
-  const label=indirect.size?linked.size+' direct · '+indirect.size+' indirect':linked.size+(linked.size===1?' direct link':' direct links');
+  const label=state.book?'Bookshelf · '+linked.size+' direct links':indirect.size?linked.size+' direct · '+indirect.size+' indirect':linked.size+(linked.size===1?' direct link':' direct links');
   const total=genre()?list.length+' groups':megaWorks.length+' titles';
   $('#miniStats').textContent=(genre()?shelf+' · ':'')+(browsing()?total:label);
   $('#summary').textContent=browsing()?total+' · '+(genre()?shelf:order.length+' shelves'):label;
@@ -399,7 +481,8 @@ function syncHeader(){
 }
 function syncCrumbs(){
   const n=active(),btn=$('#goBack');
-  btn.title='Back to '+(parentLabel||(mega()?(browsing()?'You':'Work details'):'Library'));
+  btn.innerHTML=icon('back')+(state.book?'Back to map':'Back');
+  btn.title=state.book?'Return to the selected Media Shelf map':'Back to '+(parentLabel||(mega()?(browsing()?'You':'Work details'):'Library'));
   if(mega()&&browsing()){
     $('#crumbs').replaceChildren();
     $('#crumbs').setAttribute('aria-label','All connected works');
@@ -419,8 +502,8 @@ function stopTracing(){
   orbitTrace=null;
 }
 function traceConnections({n,paths,compact}){
-  const orbit=state.look===2,signal=state.look===3;
-  if(!mega()||!n&&!orbit)return;
+  const orbit=layoutLook()===2,signal=layoutLook()===3;
+  if(!mega()||state.book||!n&&!orbit)return;
   // Signal rails and Orbit spokes already carry the direct edges.
   const links=n?paths.branches.filter(e=>!(orbit||signal)||e.from!==n.id&&e.to!==n.id):edges;
   if(!links.length)return;
@@ -429,7 +512,7 @@ function traceConnections({n,paths,compact}){
     const anchor=el.matches('.inline,.rail-tile')?el:$('.print-wrap',el)||el;
     anchors.set(el.dataset.id,anchor);
   }
-  const vertical=state.look===4||compact;
+  const vertical=layoutLook()===4||compact;
   function centers(){
     const rect=world.getBoundingClientRect(),scale=rect.width/world.clientWidth;
     const positions=new Map();
@@ -443,7 +526,7 @@ function traceConnections({n,paths,compact}){
     const a=points.get(edge.from),b=points.get(edge.to);
     if(orbit)return `M${a.x} ${a.y}L${b.x} ${b.y}`;
     // Bow around intermediate stops when a path stays on one rail.
-    if((signal||state.look===4)&&Math.abs(vertical?a.x-b.x:a.y-b.y)<8){
+    if((signal||layoutLook()===4)&&Math.abs(vertical?a.x-b.x:a.y-b.y)<8){
       const shift=clamp(15,Math.hypot(a.x-b.x,a.y-b.y)*.25,compact?31:58);
       const x=(a.x+b.x)/2+(vertical?shift:0),y=(a.y+b.y)/2+(vertical?0:shift);
       return `M${a.x} ${a.y}Q${x} ${y} ${b.x} ${b.y}`;
@@ -481,27 +564,29 @@ function draw(smooth=false){
   clearHover();
   closeFan();
   groups=[];
-  const w=plot.clientWidth,h=plot.clientHeight,compact=phone();
+  const w=plot.clientWidth,h=plot.clientHeight,compact=phone()||paperOnly();
   if(!w||!h)return;
   lastSize=[w,h,device.clientWidth].join(',');
   const overview=!mega()&&Math.round(state.zoom*100)<55;
   world.dataset.overview=String(overview);
   const ctx={w,h,cx:w/2,cy:h/2,compact,overview,...selection()};
-  const render=[null,drawTrail,drawOrbit,drawSignal,drawShelf][state.look];
+  const render=[null,drawTrail,drawOrbit,drawSignal,drawShelf][layoutLook()];
   const {n,linked}=ctx;
   let markup='';
-  if(browsing()&&state.look!==2)markup=genre()?genreOverview(ctx):catalogMap(ctx);
+  if(browsing()&&layoutLook()!==2)markup=genre()?genreOverview(ctx):catalogMap(ctx);
   else if(!hasOverview()&&!linked.size){
-    markup=state.look===3&&!compact?singleSignal({...ctx,h:h-52}):
+    markup=layoutLook()===3&&!compact?singleSignal({...ctx,h:h-52}):
       selectedCard(n,w/2,h/2-35,compact?Math.min(w-48,314):Math.min(330,w*.35),compact?116:Math.min(h-117,442),compact);
     markup+=`<div class="no-results"><button data-tree="mega" data-root="${n.id}" data-all="1">Explore Mega Tree ${icon('arrow')}</button></div>`;
-  }else markup=render(ctx);
+  }else markup=state.book?bookshelf(ctx):render(ctx);
   world.innerHTML=markup;
   delete world.dataset.detail;
   transform(smooth);
   traceConnections(ctx);
+  if(state.mode==='tree'&&layoutLook()===3)connectCovers();
 }
 function refresh({reset=true,pages=true}={}){
+  closeMenu();
   if(pages)state.pages=[0,0];
   if(reset)Object.assign(state,{zoom:1,x:0,y:0});
   syncHeader();
@@ -607,7 +692,7 @@ function renderEntry(){
 let parentLabel=null;
 function snapshot(){
   const {screen,shelf,layout,work,look,mode,selected,via,browse,resume,pages,zoom,x,y}=state;
-  return {screen,shelf,layout,work,look,mode,selected,via,browse,resume,pages:[...pages],zoom,x,y};
+  return {screen,shelf,layout,work,look,mode,selected,via,browse,resume,sorted:state.sorted,book:state.book,fromShelf:state.fromShelf,pages:[...pages],zoom,x,y};
 }
 function record(page='map',push=false){
   const rows=onMap()?[]:$$('.work-row',entry).map(el=>el.scrollLeft);
@@ -615,10 +700,12 @@ function record(page='map',push=false){
   const url=new URL(location.href);
   if(url.protocol!=='file:'){
     const q=url.searchParams;
-    for(const key of ['view','filter','group','layout','page','title','shelf','look','mode','browse','theme','frame'])q.delete(key);
+    for(const key of ['view','filter','group','layout','page','title','shelf','look','mode','browse','theme','frame','sort','bookshelf','menu'])q.delete(key);
     if(onMap()){
       q.set('look',state.look);
       q.set('mode',state.mode);
+      if(state.sorted)q.set('sort','shelf');
+      if(state.book)q.set('bookshelf','1');
       if(genre()){
         q.set('shelf',active().shelf);
         q.set('group',state.selected.split('/').at(-1));
@@ -649,7 +736,7 @@ function navigate(next,replace=false){
   }
   closeFan();
   closeDialog(false);
-  Object.assign(state,next);
+  Object.assign(state,{book:false,fromShelf:false,sorted:false},next);
   refresh();
   if(!onMap()){
     entry.scrollTop=0;
@@ -688,7 +775,28 @@ function depart(){
     {duration:215,easing:'ease-out'});
   motion.onfinish=motion.oncancel=()=>shadow.remove();
 }
+function openBookshelf(){
+  if(!canReadShelf()||state.book)return;
+  record();
+  state.book=true;
+  state.fromShelf=true;
+  refresh();
+  if(!record('map',true))state.fromShelf=false;
+  $('#goBack').focus({preventScroll:true});
+  say('Bookshelf for '+active().title+'. Click the center cover for details.');
+}
+function leaveBookshelf(after){
+  const finish=()=>{if(after)after();else focusNode()};
+  if(state.fromShelf){
+    window.addEventListener('popstate',finish,{once:true});
+    history.back();
+  }else{
+    state.book=false;
+    refresh();record();finish();
+  }
+}
 function deselect(){
+  if(state.book)return leaveBookshelf(deselect);
   if(!onMap()||!hasOverview()||browsing())return;
   depart();
   state.browse=true;
@@ -727,7 +835,11 @@ function focusNode(n=active()){
 function selectWork(n,btn,keyboard=false){
   if(!n||mega()&&!hasLinks(n))return;
   const same=!browsing()&&n===active(),fromMap=btn&&world.contains(btn);
-  if(same&&(fromMap||fan.contains(btn)))return showDetails();
+  if(same&&(fromMap||fan.contains(btn))){
+    if(canReadShelf()&&!state.book)return openBookshelf();
+    return showDetails();
+  }
+  if(!same&&state.book)return leaveBookshelf(()=>selectWork(n,null,keyboard));
   const origin=btn&&(fromMap||fan.contains(btn))?btn.getBoundingClientRect():null;
   closeFan();
   closeDialog(false);
@@ -742,7 +854,7 @@ function selectWork(n,btn,keyboard=false){
   if(keyboard)focusNode(n);
   const {up,down}=selection();
   const count=genre()?up.length+' roots, '+down.length+' branches':up.length+' sources, '+down.length+' inspired works';
-  say(titleOf(n)+'. '+count+'. Select again for details.');
+  say(titleOf(n)+'. '+count+(canReadShelf()?'. Select again for Bookshelf.':'. Select again for details.'));
 }
 function returnToOrigin(){
   if(parentLabel){history.back();return}
@@ -761,11 +873,13 @@ function back(){
     }
     closeDialog();return;
   }
+  if(state.book)return leaveBookshelf();
   returnToOrigin();
 }
 function changeView(key,value){
   if(state[key]===value||key==='look'&&(paperOnly()||value===2&&!orbitAvailable()))return;
   closeFan();
+  if(state.book&&(key==='look'||key==='frame'))return leaveBookshelf(()=>changeView(key,value));
   if(key==='theme'){
     state.theme=value;syncHeader();saveMap();return;
   }
@@ -788,7 +902,7 @@ function restoreVisit(saved){
   closeDialog(false);
   closeFan();
   parentLabel=saved.parentLabel;
-  Object.assign(state,saved.map);
+  Object.assign(state,{book:false,fromShelf:false,sorted:false},saved.map);
   refresh({reset:false,pages:false});
   if(!onMap()){
     entry.scrollTop=saved.scroll;
@@ -1040,7 +1154,7 @@ function openFan(group,anchor,hover=false,focus=false){
   fanPage(0,focus);
 }
 function queueFan(e){
-  if(e.pointerType==='touch'||pointers.size||dragged||spread&&!spread.hover)return;
+  if(!menu.hidden||e.pointerType==='touch'||pointers.size||dragged||spread&&!spread.hover)return;
   const anchor=e.target.closest('[data-group]');
   if(!anchor||anchor.contains(e.relatedTarget))return;
   clearTimeout(openDelay);
@@ -1095,7 +1209,7 @@ function stackButton(list,label,x,y,w,h,context='',cls='',front){
 
 /* Three short, replayable cards per view and mode. No analytics or server state. */
 const seen=new Set();
-const tourKey=()=>'cs.tree-guide.v3.'+state.look+'.'+state.mode;
+const tourKey=()=>'cs.tree-guide.v3.'+state.look+'.'+state.mode+(state.book?'.bookshelf':'');
 function maybeGuide(force=false){
   if(!onMap()||dialog||params.get('tour')==='0')return;
   let prior=seen.has(tourKey());
@@ -1109,7 +1223,12 @@ function finishGuide(){
   closeDialog();
 }
 function slides(){
-  const vertical=phone(), full=mega();
+  const vertical=phoneUI(), full=mega();
+  if(state.book)return [
+    ['Read across shelves','The center cover is your selection. Each shelf shows direct connections across media, in release order.'],
+    ['Follow a connection','Click a neighboring cover to return to the map with that work selected.'],
+    ['Open the work','Click the center cover for details. Back to map returns to the selected Media Shelf.']
+  ];
   const source=vertical?'above':'on the left',effect=vertical?'below':'on the right';
   const action=vertical?'Tap':'Click';
   if(genre()){
@@ -1118,11 +1237,11 @@ function slides(){
       2:'From the inside out, rings hold genres, subgenres and scenes. Pause the outer groups or zoom in for a closer look.',
       3:'Follow the lines '+(vertical?'down':'from left to right')+'. Each line is a type of group, ordered by first release in your library.',
       4:'Read down the genre, subgenre and scene columns. The date is the earliest release in your library.'
-    }[state.look];
-    const explore=state.look===2?'Dots mark other groups. Hover for names.':
-      state.look===3&&!vertical?'Dots on the year line open other groups with the same first year.':
+    }[layoutLook()];
+    const explore=layoutLook()===2?'Dots mark other groups. Hover for names.':
+      layoutLook()===3&&!vertical?'Dots on the year line open other groups with the same first year.':
       vertical?'Tap a stack and swipe through the fan.':'Hover over a stack to see its groups.';
-    const directions=state.look===4?'Roots sit on the upper shelf, branches below.':
+    const directions=layoutLook()===4?'Roots sit on the upper shelf, branches below.':
       'Roots sit '+source+', branches '+effect+'.';
     return [
       ['Read the '+shelves[active().shelf]+' shelf',view],
@@ -1148,11 +1267,12 @@ function slides(){
       ['Follow a connection','Each branch leads to a related work. Tap its cover to see which works shaped it and what it inspired.'],
     4:full?['Follow the color','Shelf colors trace connected works. Gray covers sit outside this chain. '+fanText]:
       ['Follow a connection',action+' a cover to bring its sources and the works it inspired onto the shelves.']
-  }[state.look];
+  }[layoutLook()];
   const reset=full?' Show all or '+(vertical?'tapping':'clicking')+' empty space clears the selection.':' In details, open the artwork or '+action.toLowerCase()+' the background to return.';
   return [
-    [full?'Follow links across media':'Explore one shelf',scope+' '+first[state.look]],
+    [full?'Follow links across media':'Explore one shelf',canSort()&&!state.sorted?'Follow connections across all five shelves. Open the three dots and choose Sort by shelf to arrange works in rows.':scope+' '+first[layoutLook()]],
     second,
+    full&&desktop()&&state.look===4?['Open Bookshelf','Click once to highlight connections. Click the selected cover again for Bookshelf. Its title in the toolbar opens details.']:
     [vertical?'Explore in two taps':'Explore in two clicks',action+(full?' to enlarge direct links and trace indirect ones.':' a work to highlight its links.')+' '+action+' again for details.'+reset]
   ];
 }
@@ -1184,7 +1304,7 @@ function shelfDemo(){
   return `<div class="demo focus-demo" aria-hidden="true">${labels}</div>`;
 }
 function genreDemo(){
-  const vertical=state.look===4||state.look===3&&phone();
+  const vertical=layoutLook()===4||layoutLook()===3&&phone();
   const list=genresByShelf[active().shelf];
   const rows=kinds.map(kind=>{
     const groups=list.filter(m=>m.kind===kind).sort(timeOrder);
@@ -1197,15 +1317,15 @@ function genreDemo(){
   return `<div aria-hidden="true" class="demo tag-demo ${shelfOf(active())} ${vertical?'columns':''}">${rows.join('')}</div>`;
 }
 function guidePicture(step){
-  if(step===0&&genre()&&state.look!==2)return genreDemo();
-  if(step===0&&state.look===4&&mega()&&phone())return shelfDemo();
+  if(step===0&&genre()&&layoutLook()!==2)return genreDemo();
+  if(step===0&&layoutLook()===4&&mega()&&phone())return shelfDemo();
   const tag=genre()&&genresByShelf[active().shelf].find(g=>g.up.length&&g.down.length);
   const samples=genre()?[tag.up[0],tag,tag.down[0]]:(mega()?['books/do-androids-dream-of-electric-sheep','movies/blade-runner','games/cyberpunk-2077']:['movies/metropolis','movies/blade-runner','movies/ex-machina']).map(item);
-  const orbit=state.look===2,shelf=state.look===4;
+  const orbit=layoutLook()===2,shelf=layoutLook()===4;
   if(step===2)return `<div aria-hidden="true" class="demo tap-demo ${shelfOf(samples[1])}">${print(samples[1])}<b>${icon('focus')}</b>${icon('arrow')}<div>${print(samples[1])}${icon('expand')}</div></div>`;
-  if(step===1&&state.look===3&&!phone())return yearDemo();
+  if(step===1&&layoutLook()===3&&!phone())return yearDemo();
   if(step===1&&!orbit&&(genre()||mega())){
-    const signal=mega()&&state.look===3;
+    const signal=mega()&&layoutLook()===3;
     const key=signal?`<div class="icon-key">${marker(samples[0])} One release <span class="demo-ring">${marker(samples[1])}</span> Several releases</div>`:
       mega()?`<div class="icon-key">${print(item('books/dune'),'dim-art')} Other release</div>`:'';
     const group=genre()?samples:signal||shelf?['movies/goodfellas','movies/seven','movies/the-matrix'].map(item):
@@ -1227,7 +1347,7 @@ function guidePicture(step){
   }else if(orbit){
     lines='<ellipse cx="50" cy="50" rx="32" ry="31" stroke="var(--line2)"/><ellipse cx="50" cy="50" rx="44" ry="44" stroke="var(--line2)" stroke-dasharray="3 5"/>';
   }
-  if(state.look===3){
+  if(layoutLook()===3){
     lines=`<g transform="${vertical?'matrix(0 1 1 0 0 0)':''}"><path d="M0 50H100" stroke="var(--movies)"/><path d="M0 22H21Q34 22 48 50" stroke="var(--${samples[0].shelf})"/><path d="M53 50Q67 78 85 78H100" stroke="var(--${samples[2].shelf})"/></g>`;
   }else if(!shelf){
     lines+=`<path d="M${positions[0].join(' ')}L50 50" stroke="var(--${samples[0].shelf})" stroke-dasharray="4 4"/><path d="M50 50L${positions[2].join(' ')}" stroke="var(--${samples[2].shelf})"/>`;
@@ -1538,7 +1658,7 @@ function selectedCard(n,x,y,w,h,inline=false){
     `<span class="print-wrap">${print(n)}</span><span class="selection-meta">${eyebrow(n)}
       <strong style="font-size:${px(size)}">${esc(n.title)}</strong>
       ${inline&&h<76?'':'<span class="credit truncate">'+esc(!inline&&w>222?creditLine(n):n.creator)+'</span>'}</span>`,true);
-  if(!mega()||state.look!==1)return card;
+  if(!mega()||layoutLook()!==1)return card;
   const badgeX=x+(inline?w/2-5:artWidth(n,ah)/2);
   const badgeY=inline?Math.max(15,y-h/2+5):Math.max(17,y-(ah+58+size*Math.min(3,lines))/2);
   return card+relatedStack(n,badgeX,badgeY,inline?28:32,'focus-fan');
@@ -1811,7 +1931,7 @@ function signalBranches({n,w,h,compact,linked,columns,list:catalogList}){
 function signalHead(group,x,y,width,height){
   const {s,label}=group;
   // A single key per route. Only split routes need an extra caption.
-  const minimal=state.look===3&&!phone();
+  const minimal=layoutLook()===3&&!phone();
   const name=shelves[s]+(label?' · '+label:'');
   const head=`<b>${icon(s)}${minimal?'<span class="sr-only">'+shelves[s]+'</span>':shelves[s]}</b>${label?'<span>'+esc(label)+'</span>':''}`;
   return `<div class="placed route-head shelf-${s}${minimal?' route-key':''}" style="${loc(x,y,width,height)}" aria-label="${esc(name)}">${head}</div>`;
@@ -1853,6 +1973,22 @@ function yearDots(sides,x,y,half,from,to,compact=false){
 
 // One medium still has branches. Each direct link has its own path to the
 // selected work. Release order advances along the direction of influence.
+function connectCovers(){
+  const origin=world.getBoundingClientRect(),scale=origin.width/world.clientWidth;
+  const point=(node,side)=>{
+    const b=$('.print-wrap',node).getBoundingClientRect();
+    return {x:(b[side]-origin.x)/scale,y:(b.top+b.height/2-origin.y)/scale};
+  };
+  const root=$('.selected',world);
+  for(const line of $$('.fork-wire',world)){
+    const tile=$('[data-id="'+line.dataset.link+'"]',world);
+    const left=tile.classList.contains('reversed');
+    const a=point(root,left?'left':'right'),b=point(tile,left?'right':'left');
+    $('path',line).setAttribute('d',edgeCurve(a,b,false));
+    $('circle',line).setAttribute('cx',b.x);
+    $('circle',line).setAttribute('cy',b.y);
+  }
+}
 function singleSignal({w,h,cx,n,compact,up,down,linked}){
   const both=up.length&&down.length;
   const length=compact?h:w,cross=compact?w:h;
@@ -2253,6 +2389,41 @@ function shelfSlot(list,n,x,y,width,height,linked,small){
       `<span class="print-wrap">${print(m)}</span>`,true);
   }).join('');
 }
+// A third depth of desktop Media Shelf. Keep the focus and both sets
+// of direct neighbors in view, even when a branch needs several boards.
+function bookshelf({w,h,cx,cy,n,up,down}){
+  const both=up.length&&down.length;
+  const hero=Math.min(w*(both ? .245:.34),330,h*.68);
+  // A one-sided work has just one board, above or below the centered cover.
+  const height=both?h-38:Math.min(h*.535,Math.max(154,h-174),438);
+  const width=both?(w-hero-76)/2:Math.min(w-44,Math.max(510,(up.length+down.length)*231));
+  const centerY=both?cy:up.length?h-height/2-12:height/2+12;
+  let html=selectedCard(n,cx,centerY,hero,height);
+  [up,down].forEach((list,dir)=>{
+    if(!list.length)return;
+    const center=!both?cx:dir?w-width/2-19:width/2+19;
+    const room=both?h-58:h-height-64;
+    const maxRows=Math.max(1,Math.floor(room/113));
+    const rows=both?clamp(1,Math.ceil(list.length/Math.max(2,Math.floor(width/108))),maxRows):1;
+    const pitch=Math.min(room/rows,342);
+    const top=(both?cy:dir?cy+height/2:cy-height/2)+16-pitch*rows/2;
+    html+=place('family-head shelf-section',center,top-21,width,32,branchHeading(list,dir));
+    for(let r=0;r<rows;r++){
+      const slice=list.slice(Math.floor(r*list.length/rows),Math.floor((r+1)*list.length/rows));
+      const step=Math.min(width/slice.length,238);
+      const y=top+pitch*(r+.5);
+      html+=place('shelf-board '+shelfOf(n),center,y+pitch/2-4,width,5,'');
+      slice.forEach((m,i)=>{
+        const x=center+step*(i-(slice.length-1)/2);
+        html+=pitch<114&&step>112?
+          infoTile(m,x,y-4,step-10,pitch-16,'volume'):
+          portrait(m,x,y-4,step-5,pitch-24,'volume');
+      });
+    }
+  });
+  return html;
+}
+
 function drawShelf(ctx){
   if(!mega())return singleShelf(ctx);
   const {w,h,n,linked,compact,columns,list}=ctx;
@@ -2436,8 +2607,8 @@ function shelfOverview({w,h,list,compact}){
   return svg(lines+overviewThreads(points,true))+html;
 }
 function catalogMap(ctx){
-  if(state.look===1)return paperOverview(ctx);
-  if(state.look===3)return signalOverview(ctx);
+  if(layoutLook()===1)return paperOverview(ctx);
+  if(layoutLook()===3)return signalOverview(ctx);
   return shelfOverview(ctx);
 }
 
@@ -2451,7 +2622,7 @@ function clearHover(){
   $$('.is-hot',world).forEach(el=>el.classList.remove('is-hot'));
 }
 function highlight(el,show=true){
-  if(hot===el||dragged||!el||!fan.hidden||!layer.hidden)return;
+  if(!menu.hidden||hot===el||dragged||!el||!fan.hidden||!layer.hidden)return;
   clearHover();
   const n=item(el.dataset.id);
   if(!n)return;
@@ -2483,7 +2654,7 @@ function zoomStep(dir){
 function transform(smooth=false){
   const {zoom}=state;
   const pct=Math.round(zoom*100);
-  if(state.look===3&&mega()&&!browsing()&&world.dataset.spacing!==String(signalSpacing()))return draw(smooth);
+  if(layoutLook()===3&&mega()&&!browsing()&&world.dataset.spacing!==String(signalSpacing()))return draw(smooth);
   if(!mega()&&world.dataset.overview!==String(pct<55))return draw(smooth);
   clearTimeout(animTimer);
   world.style.transition=smooth?'transform .24s cubic-bezier(.2,.7,.2,1)':'';
@@ -2594,8 +2765,29 @@ plot.addEventListener('focusin',e=>{
   highlight(e.target.closest('[data-id]'));
 });
 plot.addEventListener('focusout',clearHover);
+function toggleSort(){
+  if(!canSort())return;
+  const animate=!reducedMotion.matches&&Element.prototype.animate;
+  const starts=new Map();
+  if(animate)for(const el of $$('.node',world))starts.set(el.dataset.id,el.getBoundingClientRect());
+  state.sorted=!state.sorted;
+  refresh();record();
+  say(state.sorted?'Paper Trail sorted by shelf.':'Paper Trail in release order.');
+  if(!animate)return;
+  const motion={duration:320,easing:'cubic-bezier(.2,.8,.26,1)'};
+  for(const el of $$('.node',world)){
+    const a=starts.get(el.dataset.id);
+    if(!a)continue;
+    const b=el.getBoundingClientRect();
+    const x=a.x-b.x+(a.width-b.width)/2,y=a.y-b.y+(a.height-b.height)/2;
+    el.animate([{translate:px(x)+' '+px(y)},{translate:'0 0'}],motion);
+  }
+  $('.map-svg',world)?.animate([{opacity:0},{opacity:1}],motion);
+}
 function doAction(what){
   switch(what){
+    case 'sort':toggleSort();break;
+    case 'bookshelf':openBookshelf();break;
     case 'in':zoomStep(1);break;
     case 'out':zoomStep(-1);break;
     case 'reset':resetCamera();break;
@@ -2627,6 +2819,16 @@ function nearbyStop(e){
   return best;
 }
 document.addEventListener('click',e=>{
+  if(more.contains(e.target))return menu.hidden?openMenu():closeMenu(true);
+  if(!menu.hidden){
+    if(menu.contains(e.target)){
+      if(!e.target.closest('button'))return;
+      if(!zoomButtons.contains(e.target))closeMenu(true);
+    }else{
+      closeMenu();
+      if(plot.contains(e.target))return;
+    }
+  }
   if(blockClick&&plot.contains(e.target)&&e.detail){blockClick=false;return}
   if(spread&&!fan.contains(e.target)&&!spread.anchor.contains(e.target)){
     closeFan();
@@ -2686,6 +2888,7 @@ document.addEventListener('click',e=>{
   if(d.group!==undefined)openFan(groups[d.group],btn,false,!e.detail);
 });
 document.addEventListener('keydown',e=>{
+  if(menuKey(e))return;
   if(spread){
     if(e.key==='Escape'){e.preventDefault();closeFan(true);return}
     if(fan.contains(e.target)&&['ArrowLeft','ArrowRight'].includes(e.key)){
@@ -2733,7 +2936,7 @@ document.addEventListener('keydown',e=>{
   }
   if(e.key==='/'||((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k')){e.preventDefault();showPicker();return}
   if(e.metaKey||e.ctrlKey||e.altKey)return;
-  if(e.key==='Escape'){clearHover();deselect();return}
+  if(e.key==='Escape'){clearHover();if(state.book)return leaveBookshelf();deselect();return}
   const key={'+':'in','=':'in','-':'out','0':'reset'}[e.key];
   if(key){e.preventDefault();doAction(key)}
 });
@@ -2743,12 +2946,16 @@ reducedMotion.addEventListener('change',e=>{
 if(history.state?.treePreview===4)restoreVisit(history.state);
 else{refresh();record()}
 maybeGuide(params.get('tour')==='1');
-requestAnimationFrame(()=>body.classList.add('ready'));
+requestAnimationFrame(()=>{
+  body.classList.add('ready');
+  if(params.get('menu')==='1'&&onMap()&&!dialog)openMenu();
+});
 function adapt(){
   if(!onMap())return;
   const prev=state.look;
+  if(state.book&&state.fromShelf&&!desktop()&&!dialog)return leaveBookshelf();
   refresh({pages:false});
-  if(prev!==state.look)saveMap();
+  if(prev!==state.look||state.book!==history.state?.map?.book)saveMap();
   if(dialog?.type==='guide')showGuide(prev===state.look?dialog.step:0);
 }
 const observe=new ResizeObserver(()=>{
