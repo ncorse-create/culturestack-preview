@@ -168,7 +168,7 @@ function selection(){
 const creditRole={movies:'Director',tv:'Creator',games:'Developer',books:'Author',music:'Artist'};
 const categoryName=n=>n.kind?kindNames[n.kind]:shelves[n.shelf];
 const creditLine=n=>n.kind?n.creator+' in library':creditRole[n.shelf]+' · '+n.creator;
-const mutedIcon=n=>`<span class="work-symbol ${shelfOf(n)}" aria-hidden="true">${icon(n.kind||n.shelf)}</span>`;
+const marker=n=>`<span class="release-dot ${shelfOf(n)}" aria-hidden="true"></span>`;
 const titleOf=n=>n.title+(namedTwice.has(n.title)?' ('+n.year+')':'');
 const nameOf=n=>esc(n.title+', '+categoryName(n)+', '+(n.kind?'first in library ':'')+n.year+', '+n.creator);
 const shelfOf=n=>'shelf-'+n.shelf;
@@ -197,12 +197,13 @@ function pager(side,count,limit,compact=false){
   return `<span class="pager"><button aria-label="Previous ${what}" data-page="${side}" data-step="-1" ${p===0?'disabled':''}>${icon('left')}</button><span>${compact?(p+1)+' / '+(last+1):(start+1)+'–'+Math.min(count,start+limit)+' of '+count}</span><button aria-label="Next ${what}" data-page="${side}" data-step="1" ${p===last?'disabled':''}>${icon('right')}</button></span>`;
 }
 function say(message){$('#live').textContent=message}
-function branchButton(list,side,n){
+// A heading is just a label. Only a paged branch has anything else to show.
+function branchHeading(list,side,visible=list){
   const label=genre()?(side?'Branches':'Roots'):side?'Inspired works':list.length===1?'Source':'Sources';
-  const context=genre()?label+' of '+n.title:side?'Works influenced by '+titleOf(n):'Works that influenced '+titleOf(n);
-  if(list.length<2)return `<span class="mono branch-name">${label}</span>`;
-  const id=registerGroup(list,label,context);
-  return `<button class="mono pile-trigger" data-group="${id}" aria-label="Fan out ${esc(context)}">${icon('pile')}${label}${icon('caret')}</button>`;
+  const missing=list.filter(m=>!visible.includes(m));
+  if(!missing.length)return `<span class="mono branch-name">${label}</span>`;
+  const id=registerGroup(missing,label,'Outside the current page · '+titleOf(active()));
+  return `<button class="mono branch-more" data-group="${id}" aria-label="${label}, show ${missing.length} more">${label}<span>+${missing.length}</span></button>`;
 }
 let groups=[];
 function registerGroup(list,label,context){
@@ -267,15 +268,18 @@ function readingKey(){
   const time=small?'Earlier above, later below.':'Earlier on the left, later on the right.';
   if(browsing()){
     if(state.look===2)return ['Each ring follows one shelf clockwise by year. Select a cover to trace its links.','Shelf','Year'];
-    if(state.look===3)return [time+' Open a stack to choose a work.',...axis];
-    if(state.look===1)return ['Choose a stack to explore by era.',...(small?['Shelf','Year']:['Year','Shelf'])];
+    if(state.look===1||state.look===3){
+      if(!neighbors(active()).length)return ['This title has no links yet. Explore any cover or stack.',...axis];
+      return ['Dashed lines show sources. Solid lines show inspired works.',...axis];
+    }
     return ['Shelves across, years down. Select a cover or open a stack.','Shelf','Year'];
   }
   if(state.look===1)return [flow,...(small?['Year','Influence']:['Influence','Year'])];
   if(state.look===2)return ['Direct links sit inside. Other releases circle them clockwise by year.','Shelf','Year'];
-  if(state.look===3)return [time+(small?'':mega()?' Icons mark other releases.':' Each branch is a direct link.'),...(mega()?axis:small?['Branch','Year']:['Year','Branch'])];
+  if(state.look===3)return [time+(small?(mega()?' Dots mark other releases.':''):
+    mega()?' Choose a dot to change the focus.':' Each branch is a direct link.'),...(mega()?axis:small?['Branch','Year']:['Year','Branch'])];
   if(!mega())return [(small?'Sources above, inspired works below.':'Read each shelf in release order. Sources sit above the works that followed.'),'Year','Influence'];
-  return [small?'Years run down. Tap empty space for all shelves.':'Years run down each shelf. Covers show direct links. Icons mark other releases.','Shelf','Year'];
+  return [small?'Years run down. Outlined covers are connected.':'Years run down each shelf. The selection and its direct links light up in shelf colors.','Shelf','Year'];
 }
 function syncSpin(){
   const button=$('.spin');
@@ -342,8 +346,7 @@ function syncHeader(){
   const label=linked.size+(linked.size===1?' direct link':' direct links');
   const total=genre()?list.length+' groups':nodes.length+' titles';
   $('#miniStats').textContent=(genre()?shelf+' · ':'')+(browsing()?total:label);
-  $('#summary').innerHTML=browsing()?total+' · '+(genre()?shelf:order.length+' shelves'):
-    linked.size?`<button data-action="connections" aria-label="Fan out ${label}">${icon('pile')}${label}${icon('right')}</button>`:label;
+  $('#summary').textContent=browsing()?total+' · '+(genre()?shelf:order.length+' shelves'):label;
   syncCrumbs();
 }
 function syncCrumbs(){
@@ -372,7 +375,8 @@ function draw(smooth=false){
   else if(!hasOverview()&&!linked.size){
     const count=neighbors(n).length;
     const action=count?'See '+count+(count===1?' link':' links')+' in Mega Tree':'Explore Mega Tree';
-    markup=selectedCard(n,w/2,h/2-35,compact?Math.min(w-48,314):Math.min(330,w*.35),compact?116:Math.min(h-117,442),compact);
+    markup=state.look===3&&!compact?singleSignal({...ctx,h:h-52}):
+      selectedCard(n,w/2,h/2-35,compact?Math.min(w-48,314):Math.min(330,w*.35),compact?116:Math.min(h-117,442),compact);
     markup+=`<div class="no-results"><button data-tree="mega" data-root="${n.id}">${action} ${icon('arrow')}</button></div>`;
   }else markup=render(ctx);
   world.innerHTML=markup;
@@ -682,7 +686,7 @@ let restoreFocus=null,dialog=null;
 const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/gi,' ').trim().toLowerCase();
 function listRow(n,attr='',credit=false,linked=false){
   return `<button class="list-row${linked?' is-linked':''}" ${attr} aria-label="${nameOf(n)}">
-    ${credit&&!browsing()&&n!==active()&&!isRelated(active(),n)?mutedIcon(n):print(n)}<span class="row-title">${eyebrow(n)}<strong>${esc(n.title)}</strong>${credit?'<span class="list-credit truncate">'+esc(n.creator)+'</span>':''}</span>${icon('right')}</button>`;
+    ${print(n,credit&&!browsing()&&n!==active()&&!isRelated(active(),n)?'dim-art':'')}<span class="row-title">${eyebrow(n)}<strong>${esc(n.title)}</strong>${credit?'<span class="list-credit truncate">'+esc(n.creator)+'</span>':''}</span>${icon('right')}</button>`;
 }
 function enterDialog(type,markup,focus){
   if(layer.hidden){
@@ -875,7 +879,7 @@ function fanPage(page=0,focus=false){
       const bright=!n||n===m||linked.has(m);
       const role=m.kind?categoryName(m):n===m?'Selected':linked.has(m)?n.up.includes(m)?'Source':'Inspired':n?'Other release':shelves[m.shelf];
       return `<button class="fan-card ${shelfOf(m)} ${bright?'':'muted'}" data-next="${m.id}" style="--tilt:${turn}deg;--lift:${px(Math.abs(turn)*.75)}" aria-label="${role}. ${nameOf(m)}">
-        <span class="fan-art">${bright?print(m):mutedIcon(m)}</span>
+        <span class="fan-art">${print(m)}</span>
         <span class="fan-meta">${categoryName(m)} · ${m.year}</span>
         <strong>${esc(m.title)}</strong><small class="truncate">${esc(m.creator)}</small>
       </button>`;
@@ -947,14 +951,20 @@ fan.addEventListener('touchend',e=>{
   swipeX=null;
 },{passive:true});
 
-function stackMark(list,art=false){
-  const sample=list.length<4?list:[list[0],list[Math.floor(list.length*.5)],list.at(-1)];
-  return `<span class="stack-mark ${art?'art-stack':''}" aria-hidden="true">${sample.map(m=>art?print(m):mutedIcon(m)).join('')}</span>`;
+// A real cover leads each stack. In Genre Tree the top cover must
+// correspond to the visible caption, even when the stack spans years.
+function stackMark(list,front){
+  const sample=list.length<4?[...list]:[list[0],list[Math.floor(list.length*.5)],list.at(-1)];
+  if(front){
+    const i=sample.indexOf(front);
+    if(i!==-1)sample[i]=sample[1];
+    sample[1]=front;
+  }
+  return `<span class="stack-mark art-stack" aria-hidden="true">${sample.map(m=>print(m)).join('')}</span>`;
 }
-function stackButton(list,label,x,y,w,h,context='',cls='',art=false){
-  if(!list.length)return '';
+function stackButton(list,label,x,y,w,h,context='',cls='',front){
   const id=registerGroup(list,label,context);
-  return `<button class="placed stack-button ${cls}" style="${loc(x,y,w,h)}" data-group="${id}" aria-label="Fan out ${esc(label)}, ${list.length} ${genre()?'groups':'titles'}">${stackMark(list,art)}</button>`;
+  return `<button class="placed stack-button ${cls}" style="${loc(x,y,w,h)}" data-group="${id}" aria-label="Fan out ${esc(label)}, ${list.length} ${genre()?'groups':'titles'}">${stackMark(list,front)}</button>`;
 }
 
 /* Three short, replayable cards per view and mode. No analytics or server state. */
@@ -983,8 +993,9 @@ function slides(){
       3:'Follow the lines '+(vertical?'down':'from left to right')+'. Each line is a type of group, ordered by first release in your library.',
       4:'Read down the genre, subgenre and scene columns. The date is the earliest release in your library.'
     }[state.look];
-    const explore=state.look===2?'Other groups orbit as icons. Hover for their names.':
-      (vertical?'Tap a stack and swipe through the fan.':'Hover over a stack to fan out its groups.');
+    const explore=state.look===2?'Dots mark other groups. Hover for names.':
+      state.look===3&&!vertical?'Dots on the year line open other groups with the same first year.':
+      vertical?'Tap a stack and swipe through the fan.':'Hover over a stack to see its groups.';
     const directions=state.look===4?'Roots sit on the upper shelf, branches below.':
       'Roots sit '+source+', branches '+effect+'.';
     return [
@@ -997,18 +1008,44 @@ function slides(){
     1:`Sources sit ${source}. Works they inspired sit ${effect}. Follow a thread to a cover.`,
     2:'The middle planet is selected. Sources sit on the left, inspired works on the right. Pause the outer rings whenever you like.',
     3:`Read ${vertical?'down':'from left to right'} through time. ${full?'Busy shelves split into labeled branches.':'Follow the branches from sources to the works they inspired.'}`,
-    4:full?(vertical?'Years run down each shelf. Select Dune and only Books and Film stay in view. Tap empty space to bring the other shelves back.':'Each column is a shelf. Years run down. Look for the outlined selection and the covers connected to it.'):
+    4:full?(vertical?'Years run down. Choose Dune and only Books and Film stay in view.':'Each column is a shelf. Years run down. Look for the outlined selection and the covers connected to it.'):
       'Read each row in release order. The top row holds sources, the bottom row holds works the selection inspired.'
   };
-  const scope=full?'Mega Tree connects all five shelves.':'Influence Tree stays on one shelf. Open Mega Tree from work details to cross shelves.';
-  const second=full?'Covers are direct links. Muted icons are other releases. ':'Each cover is a direct link. ';
-  const fanText=vertical?'Tap the stacked cards to spread them out. Swipe to see more.':'Hover over the stacked cards, then move across the fan to preview each work.';
+  const scope=full?'Mega Tree connects all five shelves.':'Influence Tree stays on one shelf.';
+  const fanText=vertical?'Tap a stack to spread out its covers. Swipe to see more.':'Hover over a stack to preview the works inside.';
+  const second={
+    1:full?['Follow the trail',fanText+' Show all keeps the last work’s connections in view.']:
+      ['Read the connections','Follow a thread to a cover. When a branch needs another page, use the arrows or the + button to see the rest.'],
+    2:['Explore the rings','Dots mark other releases on each shelf. Hover for a title or click to follow a different work. Show all restores every cover.'],
+    3:!vertical?['Explore the same year','Dots on the year line are other '+(full?'releases, colored by shelf.':'works on this shelf.')+' Hover for a title or click to make it the focus.']:
+      full?['Pick another release','A dot is one release. A ring holds several. Tap a ring to see its covers or zoom in to separate the dots.']:
+      ['Follow a connection','Each branch leads to a related work. Tap its cover to see which works shaped it and what it inspired.'],
+    4:full?['Follow the color','Outlines match each shelf. Gray covers have no direct link to the selection. '+fanText]:
+      ['Follow a connection',action+' a cover to bring its sources and the works it inspired onto the shelves.']
+  }[state.look];
   const reset=full?' Use Show all or '+action.toLowerCase()+' empty space to restore every shelf.':' In details, open the artwork or '+action.toLowerCase()+' the background to return.';
   return [
     [full?'Follow links across media':'Explore one shelf',scope+' '+first[state.look]],
-    [state.look===2?'Explore the rings':'Spread out a stack',second+(state.look===2?'Each outer ring follows one shelf. Scroll to zoom, then hover for a title.':fanText)],
+    second,
     [vertical?'Explore in two taps':'Explore in two clicks',action+' a work to highlight its links. '+action+' it again for details.'+reset]
   ];
+}
+function yearDemo(){
+  let work=item('games/portal');
+  let peers=(mega()?['music/in-rainbows','tv/mad-men']:['games/bioshock','games/mass-effect']).map(item);
+  if(genre()){
+    // Use an actual shared first-release year from the current shelf.
+    const list=genresByShelf[active().shelf];
+    const nearby=m=>list.filter(t=>m!==t&&m.year===t.year&&!isRelated(m,t));
+    work=list.find(m=>nearby(m).length>=2)||list.find(m=>nearby(m).length);
+    if(!work)return genreDemo();
+    peers=nearby(work);
+  }
+  const [above,below]=yearSides(work,peers);
+  const stop=m=>m?`<span class="demo-year-stop">${marker(m)}<small>${esc(m.title)}</small></span>`:'<span></span>';
+  return `<div class="demo demo-year ${shelfOf(work)}" aria-hidden="true">
+    ${stop(above[0])}${print(work)}<b class="mono">${work.year}</b>${stop(below[0])}
+  </div>`;
 }
 function shelfDemo(){
   // Dune has connections on exactly two shelves in this catalog.
@@ -1040,12 +1077,18 @@ function guidePicture(step){
   const samples=genre()?[tag.up[0],tag,tag.down[0]]:(mega()?['books/do-androids-dream-of-electric-sheep','movies/blade-runner','games/cyberpunk-2077']:['movies/metropolis','movies/blade-runner','movies/ex-machina']).map(item);
   const orbit=state.look===2,shelf=state.look===4;
   if(step===2)return `<div aria-hidden="true" class="demo tap-demo ${shelfOf(samples[1])}">${print(samples[1])}<b>${icon('focus')}</b>${icon('arrow')}<div>${print(samples[1])}${icon('expand')}</div></div>`;
-  if(step===1&&!orbit){
-    const group=genre()?samples:mega()?[samples[0],item('movies/ex-machina'),samples[2]]:[samples[0],item('movies/alien')];
+  if(step===1&&state.look===3&&!phone())return yearDemo();
+  if(step===1&&!orbit&&(genre()||mega())){
+    const signal=mega()&&state.look===3;
+    const key=signal?`<div class="icon-key">${marker(samples[0])} One release <span class="demo-ring">${marker(samples[1])}</span> Several releases</div>`:
+      mega()?`<div class="icon-key">${print(item('books/dune'),'dim-art')} Other release</div>`:'';
+    const group=genre()?samples:signal||shelf?['movies/goodfellas','movies/seven','movies/the-matrix'].map(item):
+      [samples[0],item('movies/ex-machina'),samples[2]];
+    const trigger=signal?`<span class="demo-ring">${marker(group[0])}</span>`:stackMark(group);
     return `<div aria-hidden="true" class="demo fan-demo">
-      <div class="stack-demo">${stackMark(group,true)}<b>${icon('pile')}</b></div>${icon('arrow')}
+      <div class="stack-demo">${trigger}</div>${icon('arrow')}
       <div class="preview-demo">${group.map((m,i)=>`<div class="${shelfOf(m)}" style="--angle:${(i-(group.length-1)*.5)*11}deg;--index:${i}">${print(m)}<small>${m.year}</small></div>`).join('')}</div>
-      ${mega()?`<div class="icon-key">${mutedIcon(item('books/dune'))} Other release</div>`:''}
+      ${key}
     </div>`;
   }
   const vertical=phone()||shelf;
@@ -1067,7 +1110,7 @@ function guidePicture(step){
     const role=genre()?categoryName(m):mega()?shelves[m.shelf]:['Source','Selected','Inspired'][i];
     return `<span class="example ${shelfOf(m)} ${i===1?'example-main':'demo-link'}" style="left:${positions[i][0]}%;top:${positions[i][1]}%">${print(m)}<b>${m.year}</b><em>${role}</em></span>`;
   }).join('');
-  if(step===1&&orbit)art+=(genre()?samples:order).map((s,i)=>`<span class="demo-orb" style="--start:${i*20}%">${mutedIcon(genre()?s:nodes.find(m=>m.shelf===s))}</span>`).join('');
+  if(step===1&&orbit)art+=(genre()?samples:order).map((s,i)=>`<span class="demo-orb" style="--start:${i*20}%">${marker(genre()?s:nodes.find(m=>m.shelf===s))}</span>`).join('');
   return `<div aria-hidden="true" class="demo ${orbit?'round':''} ${vertical?'upright':''} ${shelf?'demo-shelf':''}"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>${art}</div>`;
 }
 function showGuide(step=0){
@@ -1085,9 +1128,8 @@ function showGuide(step=0){
   </section>`);
 }
 
-/* Group overviews keep the three tag types distinct. Bucket only adjacent
-   first-release years, keeping a whole year in one stop. Each visible cover
-   can be selected directly. A stack also has a separate fan control. */
+/* Keep the three tag types distinct. Bucket only adjacent first-release
+   years. A single cover selects directly and overlapping covers fan out. */
 function yearBuckets(list,limit){
   const years=[...new Set(list.map(m=>m.year))];
   const bins=years.map(year=>list.filter(m=>m.year===year));
@@ -1104,9 +1146,7 @@ function yearBuckets(list,limit){
 }
 function typeHead(list,kind,x,y,w,h){
   const name=kindNames[kind]+'s';
-  const id=registerGroup(list,name,'First release in your library · '+spanYear(list));
-  return `<button class="placed type-head ${shelfOf(list[0])}" style="${loc(x,y,w,h)}" data-group="${id}" aria-label="Fan out ${name.toLowerCase()}">
-    ${icon(kind)}${name}${icon('caret')}</button>`;
+  return place('type-head '+shelfOf(list[0]),x,y,w,h,icon(kind)+name);
 }
 function groupTile(list,x,y,w,h,year=false){
   if(!list.length)return '';
@@ -1115,19 +1155,18 @@ function groupTile(list,x,y,w,h,year=false){
   const rows=h>=63?2:1;
   const size=clamp(10,Math.min(h*.12,w*.12),15);
   const textH=rows*size*1.16+(date?17:0)+8;
-  const ph=Math.max(20,Math.min(h-textH,(w-(stack?23:7))/(n.shelf==='music'?1:.69),148));
+  const ph=Math.max(20,Math.min(h-textH,(w-8)*(stack? .57:1)/(n.shelf==='music'?1:.69),148));
   const pw=artWidth(n,ph);
   const height=ph+textH;
   const style=loc(x,y,w,height)+`--poster-w:${px(pw)};--poster-h:${px(ph)};--fs:${px(size)};--rows:${rows};`;
-  const extra=stack?print(list.at(-1),'underprint'):'';
-  let html=nodeButton(n,'group-tile'+(stack?' layered':''),style,
-    `<span class="print-wrap">${extra}${print(n)}</span><strong>${esc(n.title)}</strong>${date?'<small class="mono">'+n.year+'</small>':''}`,true);
   if(stack){
     const label=kindNames[n.kind]+'s · '+spanYear(list);
-    const d=phone()?25:23;
-    html+=cornerFan(list,label,x+Math.max(d*.83,pw*.47),y-height/2+d*.33,d,'First release in your library','tag-fan');
+    const id=registerGroup(list,label,'First release in your library');
+    return `<button class="placed group-tile tag-fan stack-button ${shelfOf(n)}" style="${style}" data-group="${id}" aria-label="Fan out ${list.length} ${esc(label)}">
+      <span class="print-wrap">${stackMark(list,n)}</span><strong>${esc(n.title)}</strong>${date?'<small class="mono">'+shortYears(list)+'</small>':''}</button>`;
   }
-  return html;
+  return nodeButton(n,'group-tile',style,
+    `<span class="print-wrap">${print(n)}</span><strong>${esc(n.title)}</strong>${date?'<small class="mono">'+n.year+'</small>':''}`,true);
 }
 function genreOverview({w,h,cx,compact,list}){
   const type=k=>list.filter(g=>g.kind===k);
@@ -1218,7 +1257,7 @@ function drawTrail(ctx){
     const mid=cy+headerH*.37;
     const headY=mid-block/2-headerH*.56;
     const controls=overview?'':pager(dir,side.length,max,true);
-    content+=`<div class="placed group-head" style="${loc(x,headY,leafW)}">${branchButton(side,dir,n)}${controls}</div>`;
+    content+=`<div class="placed group-head" style="${loc(x,headY,leafW)}">${branchHeading(side,dir,list)}${controls}</div>`;
     list.forEach((m,i)=>{
       const y=mid+(i-(count-1)/2)*(cardH+space);
       const span=Math.min(heroH*.5,block*.56);
@@ -1280,7 +1319,7 @@ function phoneTrail({w,h,cx,cy,n,up,down,overview}){
     const near=edgeY+sign*thread;
     const rowY=near+sign*height/2;
     const headY=near+sign*(height+head/2);
-    const controls=overview?'':`<div class="placed group-head row-head" style="${loc(cx,headY,room,head)}">${branchButton(branch,side,n)}${pager(side,branch.length,max,true)}</div>`;
+    const controls=overview?'':`<div class="placed group-head row-head" style="${loc(cx,headY,room,head)}">${branchHeading(branch,side,titles)}${pager(side,branch.length,max,true)}</div>`;
     const labelW=width-(short?clamp(30,width*.25,62)+20:14);
     const fits=titles.map(m=>typeFit(m.title,labelW,short?11.75:clamp(11.5,width*.107,13),10.5,short?3:2,'Inter'));
     const lines=Math.min(3,Math.max(...fits.map(f=>f.lines)));
@@ -1312,7 +1351,8 @@ function periodOf(n){return periods.findIndex(([lo,hi])=>n.year>=lo&&n.year<hi)}
 const generation=m=>m.depth??=Math.max(0,...m.up.map(source=>generation(source)+1));
 function relatedStack(m,x,y,size,style){
   const index=periodOf(m),depth=generation(m);
-  const list=selection().list.filter(t=>periodOf(t)===index&&generation(t)===depth);
+  const {n,linked,list:releases}=selection();
+  const list=releases.filter(t=>t!==n&&!linked.has(t)&&periodOf(t)===index&&generation(t)===depth);
   if(list.length<2)return '';
   const label=(depth?'Generation '+depth:'Origins')+' · '+periods[index][2];
   const context=depth?'Works with '+depth+' '+(depth===1?'link':'links')+' in their longest chain of influences.':'Works with no recorded sources.';
@@ -1330,7 +1370,12 @@ function eraStrip(list,w,h,y){
   let html=place('strip-line',w/2,y,w-30,1,'');
   html+=place('strip-title',lead*.5+7,y+h/2,lead-15,null,'<b>Other releases</b><span>No direct link</span>');
   entries.forEach(({list,label},i)=>{
-    const x=lead+8+space*(i+.5),id=registerGroup(list,label,'Other releases from this period');
+    const x=lead+8+space*(i+.5);
+    if(list.length===1){
+      html+=nodeButton(list[0],'era',loc(x,y+h*.5,space-4,h-12),stackMark(list)+`<span class="mono strip-date">${label}</span>`,true);
+      return;
+    }
+    const id=registerGroup(list,label,'Other releases from this period');
     html+=`<button class="placed era" style="${loc(x,y+h*.5,space-4,h-12)}" data-group="${id}" aria-label="Other releases · ${label}">${stackMark(list)}<span class="mono strip-date">${label}</span></button>`;
   });
   return html;
@@ -1388,7 +1433,7 @@ function trailIndex(ctx){
       const list=dir?down:up;
       if(!list.length)return;
       const sign=dir?1:-1,join=rootY+sign*hero/2;
-      html+=place('family-head',cx,join+sign*(block(section)-head/2),w-24,head,branchButton(list,dir,n));
+      html+=place('family-head',cx,join+sign*(block(section)-head/2),w-24,head,branchHeading(list,dir));
       section.forEach((titles,row)=>{
         const distance=dir?row:section.length-row-1;
         const width=Math.min((w-12)/titles.length,149);
@@ -1415,7 +1460,7 @@ function trailIndex(ctx){
       const stepX=Math.min(sideW/cols,207);
       const stepY=Math.min((room-44)/rows,266),sign=dir?1:-1;
       const center=both?(dir?w-15-sideW/2:15+sideW/2):dir?(rx+heroW*.5+w)*.5:(rx-heroW*.5)*.5;
-      html+=place('family-head',center,20,sideW,32,branchButton(list,dir,n));
+      html+=place('family-head',center,20,sideW,32,branchHeading(list,dir));
       const width=Math.min(stepX-6,197);
       list.forEach((m,i)=>{
         const col=Math.floor(i/rows),row=i%rows;
@@ -1432,7 +1477,7 @@ function trailIndex(ctx){
   return svg(lines)+html;
 }
 
-/* Desktop Mega Tree only. Every direct path meets the selected work. */
+/* Desktop Mega and Genre Trees. Every direct path meets the selected work. */
 function orbitPoint(cx,cy,rx,ry,deg){
   return {x:cx+rx*Math.sin(radians(deg)),y:cy-ry*Math.cos(radians(deg))};
 }
@@ -1478,7 +1523,7 @@ function drawOrbit({w,h,cx,cy,n,up,down,linked,list}){
       const {x,y}=orbitPoint(cx,cy,a,b,phase*360);
       const d=Math.min(diameter,Math.PI*2*b/others.length*.86);
       const style=loc(x,y,d,d)+`--route:${path};--phase:${fixed(phase*100)}%;--period:${300+index*28}s;`;
-      html+=nodeButton(m,'satellite distant',style,n?mutedIcon(m):planet(m),true);
+      html+=nodeButton(m,'satellite distant',style,n?marker(m):planet(m),true);
     });
   });
   if(!n)return svg(lines)+html+place('orbit-empty',cx,cy,Math.min(w*.26,290),null,
@@ -1489,7 +1534,7 @@ function drawOrbit({w,h,cx,cy,n,up,down,linked,list}){
     const arc=Math.min(.86,(list.length-1)*.232);
     const gap=list.length===1?Infinity:2*ry*arc/(list.length-1);
     const hx=side?w-112:100;
-    html+=place('ring-branch',hx,23,null,null,branchButton(list,side,n));
+    html+=place('ring-branch',hx,23,null,null,branchHeading(list,side));
     list.forEach((m,i)=>{
       const t=list.length===1?0:arc*(i*2/(list.length-1)-1);
       const x=cx+(side?1:-1)*rx*Math.sqrt(1-t*t),y=cy+ry*t;
@@ -1560,7 +1605,7 @@ function splitRoutes(group,limit,linked){
   return dates.filter(g=>g.list.length).map(g=>({...g,label:shortYears(g.list)}));
 }
 function signalBranches({n,w,h,compact,linked,columns,list:catalogList}){
-  const maxRoutes=compact?clamp(5,Math.floor((w-8)/60),8):clamp(5,Math.floor((h-45)/78),10);
+  const maxRoutes=compact?clamp(5,Math.floor((w-8)/(h<370?51:60)),8):clamp(5,Math.floor((h-45)/78),10);
   const family=columns.map(s=>{
     const list=catalogList.filter(m=>m!==n&&m.shelf===s);
     const busy=n?Math.max(list.filter(m=>n.up.includes(m)).length,list.filter(m=>n.down.includes(m)).length):0;
@@ -1579,29 +1624,69 @@ function signalBranches({n,w,h,compact,linked,columns,list:catalogList}){
   return family.flatMap(g=>g.parts||[g]);
 }
 function signalHead(group,x,y,width,height){
-  const {s,list,label}=group;
+  const {s,label}=group;
+  // A single key per route. Only split routes need an extra caption.
+  const minimal=state.look===3&&!phone();
   const name=shelves[s]+(label?' · '+label:'');
-  const i=registerGroup(list,name,spanYear(list)+' · '+list.length+' releases');
-  return `<button class="placed route-head shelf-${s}" style="${loc(x,y,width,height)}" data-group="${i}" aria-label="Browse ${esc(name)}, ${list.length} releases">
-    <b>${icon(s)}${shelves[s]}</b>${label?'<span>'+esc(label)+'</span>':''}</button>`;
+  const head=`<b>${icon(s)}${minimal?'<span class="sr-only">'+shelves[s]+'</span>':shelves[s]}</b>${label?'<span>'+esc(label)+'</span>':''}`;
+  return `<div class="placed route-head shelf-${s}${minimal?' route-key':''}" style="${loc(x,y,width,height)}" aria-label="${esc(name)}">${head}</div>`;
+}
+
+// Keep the time axis selectable even on a single shelf. A direct link
+// already has a cover on a branch, so it never gets a duplicate stop.
+function yearSides(n,peers){
+  const rank=m=>m.kind?kinds.indexOf(m.kind):order.indexOf(m.shelf);
+  const side=m=>rank(m)-rank(n);
+  const before=peers.filter(m=>side(m)<0).sort((a,b)=>side(b)-side(a));
+  const after=peers.filter(m=>side(m)>0).sort((a,b)=>side(a)-side(b));
+  for(const m of peers.filter(m=>!side(m))){
+    (before.length<=after.length?before:after).unshift(m);
+  }
+  return [before,after];
+}
+function yearDots(sides,x,y,half,from,to,compact=false){
+  const center=compact?x:y;
+  let html='';
+  sides.forEach((list,i)=>{
+    if(!list.length)return;
+    const space=(i?to-center:center-from)-half;
+    // On a phone, use both rows next to a wide cover if a year is busy.
+    const rows=compact&&space/list.length<24?2:1;
+    const columns=Math.ceil(list.length/rows);
+    const pitch=Math.min(compact?36:53,space/columns);
+    list.forEach((m,j)=>{
+      const column=Math.floor(j/rows);
+      const lane=rows===1||j===list.length-1&&j%2===0?0:j%2?14:-14;
+      const at=center+(i?1:-1)*(half+Math.min(space/(columns+.5),pitch)*(column+.8));
+      const size=Math.min(compact?29:34,pitch);
+      const style=compact?loc(at,y+lane,size,27):loc(x,at,34,size);
+      html+=nodeButton(m,'year-dot',style,marker(m),true);
+    });
+  });
+  return html;
 }
 
 // One medium still has branches. Each direct link has its own path to the
 // selected work. Release order advances along the direction of influence.
-function singleSignal({w,h,cx,n,compact,up,down}){
+function singleSignal({w,h,cx,n,compact,up,down,linked}){
   const both=up.length&&down.length;
   const length=compact?h:w,cross=compact?w:h;
   const rootW=compact?Math.min(298,w*.73):clamp(164,w*.187,276);
-  const rootH=compact?clamp(70,h*.196,113):Math.min(h*.76,rootW*1.35+100);
+  const peers=compact?[]:(genre()?genresByShelf[n.shelf]:shelfWorks(n.shelf))
+    .filter(m=>m!==n&&m.year===n.year&&!linked.has(m));
+  const sides=yearSides(n,peers);
+  const reserve=Math.max(...sides.map(list=>list.length))*28;
+  const rootH=compact?clamp(70,h*.196,113):Math.min(h*.76,rootW*1.35+100,Math.max(h*.52,h-58-2*reserve));
   const half=(compact?rootH:rootW)*.5;
   const from=compact?0:32;
-  const pivot=both?length/2:down.length?half+(length-2*half)*.17:length-half-(length-2*half)*.17;
+  const pivot=both||!linked.size?length/2:down.length?half+(length-2*half)*.17:length-half-(length-2*half)*.17;
   const point=(axis,lane)=>compact?[lane,axis]:[axis,lane];
   const pos=(a,b)=>point(a,b).join(' ');
   const center=(from+cross)/2;
   let html=selectedCard(n,...point(pivot,center),rootW,rootH,compact),paths='';
   if(!compact){
     html+=place('time-year mono',pivot,19,null,null,n.year);
+    html+=yearDots(sides,pivot,center,rootH/2,39,h-8);
     paths+=`<path class="year-rule" d="M${pivot} 41V${h-10}"/>`;
   }
   [up,down].forEach((list,dir)=>{
@@ -1610,7 +1695,7 @@ function singleSignal({w,h,cx,n,compact,up,down}){
     const inner=pivot+sign*half;
     const room=dir?length-inner:inner;
     const pitch=Math.min((cross-from-(compact?12:16))/list.length,compact?168:211);
-    const heading=branchButton(list,dir,n);
+    const heading=branchHeading(list,dir);
     const middle=dir?inner+room/2:room/2;
     html+=place('family-head',compact?cx:middle,compact?(dir?h-18:18):19,compact?w-30:room*.81,32,heading);
     const cardW=compact?pitch-5:Math.min(313,room*.66);
@@ -1644,19 +1729,22 @@ function signalStation(m,x,y,slot,pitch,compact){
   }
   const w=compact?Math.min(139,pitch-4):Math.min(158,slot-4);
   const h=compact?Math.min(slot-2,130):Math.min(110,pitch-8);
-  const showYear=compact?h>=84:h>=72, showName=compact?h>=31:h>=40;
-  const short=compact&&h<53;
-  const caption=showName?(compact?(showYear?40:short?14:28):(showYear?33:25)):0;
-  const ph=Math.max(19,Math.min(h-caption-(compact?4:5),compact?86:96,(w-5)*(m.shelf==='music'?1:1.39)));
+  const showYear=compact?h>=84:h>=72, showName=h>=40;
+  // Budget the caption with its poster so a single-line title leaves
+  // room for a larger cover without pushing neighboring dots away.
+  const fs=compact?clamp(9.5,w*.166,11.5):clamp(11,w*.11,13);
+  const short=compact&&!showYear&&(h<51||textWidth(m.title,fs)<=w-3);
+  const caption=showName?(compact?(showYear?40:short?14:Math.ceil(fs*2.16)+5):(showYear?33:25)):0;
+  const ph=Math.max(12,Math.min(h-caption-(compact?4:5),compact?86:96,(w-5)*(m.shelf==='music'?1:1.39)));
   const pw=artWidth(m,ph);
-  const fs=compact?clamp(9.5,w*.166,12):clamp(11,w*.11,13);
+  if(compact&&caption)y-=(caption+2)/2;
   const title=showName?`<span class="station-text" style="font-size:${px(fs)}"><strong>${esc(m.title)}</strong>${showYear?'<small>'+m.year+'</small>':''}</span>`:'';
   const style=loc(x,y,w,ph)+`--poster-w:${px(pw)};--poster-h:${px(ph)};`;
   return nodeButton(m,short?'station narrow':'station',style,`<span class="print-wrap">${print(m)}</span>${title}`,true);
 }
 // Give each contiguous run a small amount of room before spacing the art.
 // Wider gaps have one stop per release. Coalesced stops fan out in place.
-function signalSpacing(){return state.zoom>=2.5?13:state.zoom>=1.55?20:phone()?25:40}
+function signalSpacing(){return state.zoom>=2.5?11:state.zoom>=1.55?16:phone()?24:28}
 function signalStops(list,from,to,linked,point,axis,pitch,compact,yearPosition){
   if(!list.length)return '';
   const span=to-from,direct=list.filter(m=>linked.has(m)),runs=[[]];
@@ -1664,12 +1752,13 @@ function signalStops(list,from,to,linked,point,axis,pitch,compact,yearPosition){
     if(linked.has(m))runs.push([]);
     else runs.at(-1).push(m);
   }
-  const reserve=runs.map(g=>Math.min(compact?22:38,g.length*(compact?12:19)));
+  const reserve=runs.map(g=>Math.min(compact?27:50,g.length*(compact?22:24)));
   const total=reserve.reduce((a,b)=>a+b,0);
-  const slot=Math.min(compact?113:203,(span-Math.min(total,span*(compact ? .145:.19)))/Math.max(1,direct.length));
+  const clearance=compact?runs.reduce((sum,r)=>sum+(r.length>1?16:r.length?12:0),0):reserve.filter(Boolean).length*23;
+  const budget=clamp(span*.21,clearance,span*(compact? .36:.27));
+  const slot=Math.min(compact?113:203,(span-Math.min(total,budget))/Math.max(1,direct.length));
   const bonus=Math.max(0,span-direct.length*slot);
   const space=reserve.map(r=>r*(total?Math.min(1,bonus/total):0));
-  const labels=compact&&(pitch<145||slot<63)?(slot>=86?43:slot>=55?31:slot>=33?17:0):0;
   const centers=[];
   let start=from;
   direct.forEach((m,i)=>{
@@ -1681,7 +1770,7 @@ function signalStops(list,from,to,linked,point,axis,pitch,compact,yearPosition){
   });
   let html='';
   direct.forEach((m,i)=>{
-    const {x,y}=point(centers[i]-labels*.5,axis);
+    const {x,y}=point(centers[i],axis);
     html+=signalStation(m,x,y,slot,pitch,compact);
   });
   runs.forEach((run,i)=>{
@@ -1695,13 +1784,14 @@ function signalStops(list,from,to,linked,point,axis,pitch,compact,yearPosition){
       const batch=run.slice(Math.floor(run.length*j/amount),Math.floor(run.length*(j+1)/amount));
       const a=lo+step*(j+.5);
       const {x,y}=point(a,axis);
-      const m=batch[0],d=Math.max(5,Math.min(step*.68,compact?16:19));
+      const m=batch[0],size=Math.min(compact?32:29,Math.max(10,step));
+      const style=loc(x,y,compact?32:size,compact?size:28)+`--diameter:${px(Math.min(8,step*.42))};`;
       if(batch.length===1){
-        html+=nodeButton(m,'quiet-stop'+(d<11?' small':''),loc(x,y,d,d),mutedIcon(m),true);
+        html+=nodeButton(m,'quiet-stop',style,marker(m),true);
       }else{
         const title=shelves[m.shelf]+' · '+spanYear(batch);
-        const size=Math.max(9,Math.min(compact?19:23,step*.81));
-        html+=stackButton(batch,title,x,y,size,size,'Other releases on this branch','quiet-cluster');
+        const id=registerGroup(batch,title,'Other releases on this branch');
+        html+=`<button class="placed quiet-cluster ${shelfOf(m)}" style="${style}" data-group="${id}" aria-label="Fan out ${batch.length} releases, ${esc(title)}">${marker(m)}</button>`;
       }
     }
   });
@@ -1714,7 +1804,7 @@ function drawSignal(ctx){
   const lanes=signalBranches(ctx);
   if(!lanes.length)return selectedCard(n,cx,cy,compact?w*.74:240,compact?100:h*.79,compact);
   const axisLength=compact?h:w,cross=compact?w:h;
-  const L=compact?43:clamp(93,w*.091,141),R=compact?7:26;
+  const L=compact?43:lanes.some(g=>g.label)?clamp(72,w*.068,106):56,R=compact?7:26;
   const origin=compact?7:35,tail=compact?7:17;
   const pitch=Math.min(compact?182:141,(cross-origin-tail)/lanes.length);
   const middle=(origin+cross-tail)*.5;
@@ -1735,13 +1825,10 @@ function drawSignal(ctx){
   const pos=point(pivot,middle);
   let paths='',html='';
   if(!compact){
-    html+=place('time-cap mono',L+(pivot-gap-L)*.5,16,null,null,'Earlier releases '+icon('arrow'));
-    html+=place('time-cap mono',(pivot+gap+w-R)*.5,16,null,null,'Later releases '+icon('arrow'));
     html+=place('time-year mono',pivot,16,null,null,n.year);
     paths+=`<path class="year-rule" d="M${pivot} 34V${h-12}"/>`;
-  }else{
-    html+=place('time-cap mono',(w-cardW)*.25,pos.y,null,null,icon('up')+'Earlier');
-    html+=place('time-cap mono',w-(w-cardW)*.25,pos.y,null,null,'Later'+icon('down'));
+  }else if(same.length){
+    paths+=`<path class="year-rule" d="M7 ${pivot}H${w-7}"/>`;
   }
   [earlier,later].forEach((side,dir)=>{
     const from=dir?pivot+gap:L,to=dir?axisLength-R:pivot-gap;
@@ -1765,9 +1852,7 @@ function drawSignal(ctx){
     });
   });
   html+=selectedCard(n,pos.x,pos.y,cardW,cardH,true);
-  if(same.length){
-    html+=cornerFan([n,...same],n.year+' releases',pos.x+cardW*.5-5,pos.y-cardH*.5+2,26,'Also released in the selected year');
-  }
+  html+=yearDots(yearSides(n,same),pos.x,pos.y,(compact?cardW:cardH)/2,compact?4:34,cross-(compact?4:12),compact);
   return svg(paths)+html;
 }
 
@@ -1859,7 +1944,7 @@ function singleShelf({w,h,n,up,down,compact,cx,cy}){
     const center=left+rowW/2;
     const centerY=start+rowH/2+heading/2-4;
     const headY=centerY-tileH/2-heading/2;
-    const title=branchButton(list,dir,n);
+    const title=branchHeading(list,dir);
     html+=place('family-head shelf-section',center,headY,breadth-6,heading,title);
     html+=place('shelf-board '+shelfOf(n),center,centerY+tileH*.5+3,breadth,5,'');
     list.forEach((m,i)=>{
@@ -1872,44 +1957,49 @@ function singleShelf({w,h,n,up,down,compact,cx,cy}){
   return html;
 }
 
-// Grouped cells keep every direct work on the surface. A low-contrast
-// stack beside the covers opens the other releases from that period.
+// Keep every linked cover in its own slot. The remaining space holds
+// selectable grayscale covers, or a single real stack if they do not fit.
 function shelfTile(list,n,x,y,width,height,linked,small){
   if(!list.length)return '';
   const bright=list.filter(m=>m===n||linked.has(m));
-  const label=shelves[list[0].shelf]+' · '+spanYear(list);
-  const context='Releases on the '+shelves[list[0].shelf]+' shelf';
-  if(!bright.length){
-    const d=Math.min(width*.61,height*.58,small?26:38);
-    if(list.length===1)return nodeButton(list[0],'quiet-tile',loc(x,y,d,d),mutedIcon(list[0]),true);
-    return stackButton(list,label,x,y,d*1.33,d,context,'muted-stack');
-  }
-  const isGroup=list.length>1;
-  const gap=small?5:10;
-  const reserve=isGroup?Math.min(width*(small&&bright.length>1 ? .26:.17),small?19:31):0;
-  const room=width-gap-reserve;
+  const other=list.filter(m=>m!==n&&!linked.has(m));
+  const s=list[0].shelf,ratio=s==='music'?1:.69;
+  const gutter=small?4:9,inner=width-gutter;
+  const reserve=!other.length?0:!bright.length?inner:Math.min(inner*(bright.length>1? .29:.37),small?50:69);
+  const room=inner-reserve;
   let html='';
-  if(bright.length===1&&room>=(small?122:132)&&height>=56){
+  if(bright.length===1&&room>=(small?120:131)&&height>=57){
     html+=infoTile(bright[0],x-reserve/2,y,room,height-5,'shelf-item');
-  }else{
-    const count=bright.length;
-    const step=room/(count===1?1:count-.2);
+  }else if(bright.length){
+    const rows=room/bright.length<29&&height>room/ratio&&bright.length>1?2:1;
+    const cols=Math.ceil(bright.length/rows);
+    const stepX=room/cols,stepY=height/rows;
+    const ph=Math.max(10,Math.min(stepY-10,(stepX-7)/ratio)),pw=artWidth(bright[0],ph);
     bright.forEach((m,i)=>{
-      const offset=i-(count-1)/2;
-      const ph=Math.max(10,Math.min(height-gap-3,(step-(count>1?0:3))/(m.shelf==='music'?1:.69)));
-      const pw=artWidth(m,ph);
-      const style=loc(x-reserve/2+offset*step*(count===1?1:.87),y,pw,ph)+
-        `--poster-w:${px(pw)};--poster-h:${px(ph)};--angle:${offset*8}deg;`;
-      html+=nodeButton(m,'shelf-tile'+(count>1?' shared':''),style,`<span class="print-wrap">${print(m)}</span>`,true);
+      const row=Math.floor(i/cols);
+      const offset=i%cols-(Math.min(cols,bright.length-row*cols)-1)/2;
+      const pos=loc(x-reserve/2+offset*stepX,y+(row-(rows-1)/2)*stepY,stepX,stepY-2);
+      html+=nodeButton(m,'shelf-tile',pos+`--poster-w:${px(pw)};--poster-h:${px(ph)};`,
+        `<span class="print-wrap">${print(m)}</span>`,true);
     });
   }
-  if(isGroup){
-    const d=small?Math.min(24,width*(bright.length>1 ? .28:.36)):Math.min(32,width*.19);
-    const bx=x+width/2-d*.5-(small?1:4);
-    const by=small?y-height*.5+d*.5+2:y;
-    html+=cornerFan(list,label,bx,by,d,context,'cell-fan');
+  if(!other.length)return html;
+  const center=x+room/2;
+  const maxH=Math.min(height*(bright.length? .59:.71),small?56:72);
+  const capacity=Math.max(1,Math.floor(reserve/(small?32:48)));
+  if(other.length>capacity){
+    const label=shelves[s]+' · '+spanYear(other);
+    const ph=Math.max(14,Math.min(maxH,reserve/(ratio*1.29)));
+    const pw=Math.min(reserve,ph*ratio*1.54);
+    return html+stackButton(other,label,center,y,pw,ph,'Other releases on the '+shelves[s]+' shelf','muted-stack shelf-'+s);
   }
-  return html;
+  const step=Math.min(reserve/other.length,maxH*ratio+14);
+  const ph=Math.max(12,Math.min(maxH,(step-4)/ratio)),pw=ph*ratio;
+  return html+other.map((m,i)=>{
+    const pos=loc(center+(i-(other.length-1)/2)*step,y,step,Math.min(height-2,ph+12));
+    return nodeButton(m,'quiet-tile',pos+`--poster-w:${px(pw)};--poster-h:${px(ph)};`,
+      `<span class="print-wrap">${print(m)}</span>`,true);
+  }).join('');
 }
 function drawShelf(ctx){
   if(!mega())return singleShelf(ctx);
@@ -1932,9 +2022,9 @@ function drawShelf(ctx){
   rows.forEach((row,r)=>{
     const focus=row.includes(n),height=weights[r]*unit,y=rowStart+height*.5;
     rowStart+=height;
-    const label=spanYear(row),id=registerGroup(row,label,'All visible shelves · '+row.length+' releases');
+    const label=spanYear(row);
     const dates=compact?label.split('–').join('–<br>'):label;
-    html+=`<button data-group="${id}" aria-label="Browse ${label}" class="placed row-year mono ${focus?'now':''}" style="${loc(left*.5,y,left-4,height-6)}">${dates}</button>`;
+    html+=place('row-year mono'+(focus?' now':''),left*.5,y,left-4,height-6,dates);
     if(focus)lines+=`<rect x="5" y="${y-height*.5+1}" width="${w-right-5}" height="${height-2}" rx="7" class="shelf-now"/>`;
     if(r)lines+=`<path class="row-rule" d="M8 ${y-height/2}H${w-right}"/>`;
     columns.forEach((s,i)=>{
@@ -1945,27 +2035,111 @@ function drawShelf(ctx){
   return svg(lines)+html;
 }
 
-/* With no selection, every release is available again. The three maps
-   use the same five shelves, preserving their own reading direction. */
+// In Show all, keep the last trail legible on the full catalog. Pull each
+// connected work out of its period stack so a line always ends on the
+// actual cover. The rest of the period still fits beside it or below it.
+function catalogCell(entries,label,x,y,w,h,points,compact){
+  const ref=active(),signal=state.look===3;
+  const lit=points?entries.filter(m=>m===ref||isRelated(ref,m)):[];
+  const others=lit.length?entries.filter(m=>!lit.includes(m)):entries;
+  const strip=others.length&&lit.length?Math.min(compact?h*.34:w*.36,compact?36:65):0;
+  const wide=w-(compact?0:strip),high=h-(compact?strip:0);
+  let html='';
+  if(lit.length){
+    const ratio=lit[0].shelf==='music'?1:.69;
+    // Use the larger of one row or two when several links share an era.
+    const size=rows=>Math.min(high/rows-9,(wide/Math.ceil(lit.length/rows)-(compact?11:15))/ratio);
+    const rows=lit.length>1&&size(2)>size(1)?2:1;
+    const cols=Math.ceil(lit.length/rows),ph=Math.max(10,Math.min(size(rows),signal?77:107));
+    lit.forEach((m,i)=>{
+      const row=Math.floor(i/cols);
+      const col=i%cols-(Math.min(cols,lit.length-row*cols)-1)/2;
+      const xx=x-(compact?0:strip/2)+col*wide/cols;
+      const yy=y-(compact?strip/2:0)+(row-(rows-1)/2)*high/rows;
+      const role=m===ref?'origin':ref.up.includes(m)?'source':'inspired';
+      points.set(m,{x:xx,y:yy,w:ph*ratio,h:ph});
+      html+=nodeButton(m,'library-cover trace-'+role,loc(xx,yy,ph*ratio,ph),print(m),true);
+    });
+  }
+  if(!others.length)return html;
+  const spaceW=strip&&!compact?strip:w,spaceH=strip&&compact?strip:h;
+  const xx=x+(strip&&!compact?wide/2:0),yy=y+(strip&&compact?high/2:0);
+  const ph=Math.min(spaceH*.76,spaceW*(others.length===1 ? .88:.72),signal?68:108);
+  const cls=points?' trace-other':'';
+  if(others.length===1){
+    return html+nodeButton(others[0],'library-cover'+cls,loc(xx,yy,artWidth(others[0],ph),ph),print(others[0]),true);
+  }
+  return html+stackButton(others,label,xx,yy,Math.min(spaceW*.76,ph*1.14),ph,
+    'Select a work to see its links.','catalog-stack '+shelfOf(others[0])+cls);
+}
+
+// Prefer a direct curve. When another connected cover would conceal
+// the line, bend through the nearest open space on either side.
+function tracePath(a,b,points,vertical,bounds){
+  const cross=Math.abs(a.x-b.x)<Math.abs(a.y-b.y);
+  const midX=(a.x+b.x)/2,midY=(a.y+b.y)/2;
+  const step=Math.min(48,Math.hypot(a.x-b.x,a.y-b.y)*.32);
+  let best,cost=Infinity;
+  for(const offset of [0,1,-1,2,-2]){
+    const dx=cross?offset*step:0,dy=cross?0:offset*step;
+    const x1=(vertical?a.x:midX)+dx,x2=(vertical?b.x:midX)+dx;
+    const y1=(vertical?midY:a.y)+dy,y2=(vertical?midY:b.y)+dy;
+    let hits=0;
+    for(let i=1;i<24;i++){
+      const t=i/24,u=1-t;
+      const x=u**3*a.x+3*u*t*(u*x1+t*x2)+t**3*b.x;
+      const y=u**3*a.y+3*u*t*(u*y1+t*y2)+t**3*b.y;
+      if(x<bounds.left||x>bounds.w-4||y<bounds.top||y>bounds.h-4)hits+=3;
+      for(const p of points.values()){
+        if(p!==a&&p!==b&&Math.abs(p.x-x)<p.w/2+4&&Math.abs(p.y-y)<p.h/2+4)hits++;
+      }
+    }
+    if(hits<cost){
+      cost=hits;
+      best=`M${a.x} ${a.y}C${x1} ${y1} ${x2} ${y2} ${b.x} ${b.y}`;
+    }
+    if(!hits)break;
+  }
+  return best;
+}
+function catalogTrace(points,vertical,bounds){
+  const ref=active(),root=points.get(ref);
+  return neighbors(ref).map(m=>{
+    const peer=points.get(m),source=ref.up.includes(m);
+    const [a,b]=source?[peer,root]:[root,peer];
+    const path=tracePath(a,b,points,vertical,bounds);
+    return `<g class="wire catalog-wire ${shelfOf(m)} ${source?'incoming':'outgoing'}" data-link="${m.id}">
+      <path class="trace-bed" d="${path}"/><path class="trace-path" d="${path}"/></g>`;
+  }).join('');
+}
+
 function catalogMap(ctx){
   const {w,h,list,compact}=ctx;
   const signal=state.look===3,grid=state.look===4;
   const vertical=compact||grid;
+  const points=!grid&&neighbors(active()).length?new Map():null;
   const bands=periodGroups(list);
   const lanes=signal?signalBranches(ctx):order.map(s=>({s,list:list.filter(m=>m.shelf===s)}));
-  const left=compact?44:vertical?105:134,top=compact?45:49;
+  const left=compact?44:vertical?105:signal?92:134,top=compact?45:49;
   const cw=(w-left-(compact?5:17))/(vertical?lanes.length:bands.length);
-  const rh=(h-top-8)/(vertical?bands.length:lanes.length);
-  const x=i=>left+(i+.5)*cw,y=i=>top+(i+.5)*rh;
+  // On a narrow screen, leave extra room for the last work's period.
+  const weights=(vertical?bands:lanes).map(row=>{
+    if(!compact||!points)return 1;
+    if(row.list.includes(active()))return 1.46;
+    return row.list.some(m=>isRelated(active(),m))?1:.78;
+  });
+  const unit=(h-top-8)/weights.reduce((a,b)=>a+b,0);
+  const rh=i=>unit*weights[i];
+  const x=i=>left+(i+.5)*cw;
+  const y=i=>top+weights.slice(0,i).reduce((a,b)=>a+b,0)*unit+rh(i)/2;
   let html=place('shelf-year mono',left*.5,top*.5,null,null,'Year '+icon(vertical?'down':'arrow')),lines='';
-  bands.forEach(({label,short,list},i)=>{
-    const id=registerGroup(list,label,'All shelves in this period');
-    html+=`<button class="placed mono row-year" style="${vertical?loc(left/2,y(i),left-2,rh-4):loc(x(i),top/2,cw-4,top-2)}" data-group="${id}">${compact?esc(short):esc(label)}</button>`;
-    if(i&&grid)lines+=`<path class="row-rule" d="M6 ${y(i)-rh/2}h${w-20}"/>`;
+  bands.forEach(({label,short},i)=>{
+    html+=place('mono row-year',...(vertical?[left/2,y(i),left-2,rh(i)-4]:[x(i),top/2,cw-4,top-2]),esc(compact?short:label));
+    if(i&&grid)lines+=`<path class="row-rule" d="M6 ${y(i)-rh(i)/2}h${w-20}"/>`;
   });
   lanes.forEach((g,i)=>{
     const cls='shelf-'+g.s;
-    html+=signalHead(g,vertical?x(i):left*.5,vertical?top/2:y(i),vertical?cw-2:left-10,vertical?top-3:rh-4);
+    html+=signalHead(g,vertical?x(i):left*.5,vertical?top/2:y(i),vertical?cw-2:left-10,vertical?top-3:rh(i)-4);
     if(grid)lines+=`<rect class="column ${cls}" x="${x(i)-cw/2+1}" y="${top-4}" width="${cw-2}" height="${h-top-4}" rx="6"/><path class="column-top ${cls}" d="M${x(i)-cw/2+4} ${top-3}h${cw-8}"/>`;
     else{
       const path=vertical?`M${x(i)} ${top}V${h-9}`:`M${left} ${y(i)}H${w-16}`;
@@ -1975,17 +2149,10 @@ function catalogMap(ctx){
       const entries=g.list.filter(m=>band.list.includes(m));
       if(!entries.length)return;
       const xx=vertical?x(i):x(j),yy=vertical?y(j):y(i);
-      const ph=Math.min(rh*.76,cw*(entries.length===1 ? .88:.72),signal?68:108);
-      const pw=Math.min(cw*.75,artWidth(entries[0],ph));
-      if(entries.length===1){
-        html+=nodeButton(entries[0],'library-cover',loc(xx,yy,pw,ph),print(entries[0]),true);
-      }else{
-        const name=shelves[g.s]+' · '+band.label;
-        html+=stackButton(entries,name,xx,yy,Math.min(cw*.76,ph*1.14),ph,'Select a work to see its links.','catalog-stack '+cls,true);
-      }
+      html+=catalogCell(entries,shelves[g.s]+' · '+band.label,xx,yy,cw,rh(vertical?j:i),points,compact);
     });
   });
-  return svg(lines)+html;
+  return svg(lines)+(points?svg(catalogTrace(points,vertical,{left,top,w,h})):'')+html;
 }
 
 /* Pan and zoom share one camera, including two-pointer touch gestures. */
@@ -2152,7 +2319,6 @@ function doAction(what){
       syncSpin();break;
     case 'deselect':deselect();break;
     case 'closeFan':closeFan(true);break;
-    case 'connections':openFan({list:[...selection().linked].sort(timeOrder),label:'Direct connections',context:titleOf(active())},$('#summary button'));break;
     case 'current':showDetails();break;
     case 'art':showArt();break;
     case 'close':back();break;
@@ -2162,9 +2328,9 @@ function doAction(what){
 // A touch in the empty space just outside a small stop belongs to the
 // closest stop. Exact target hits always take priority over this extension.
 function nearbyStop(e){
-  if(mega()||blockClick||!plot.contains(e.target)||!(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents))return;
+  if(blockClick||!plot.contains(e.target)||!(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents))return;
   let best=null,radius=22;
-  for(const el of $$('.node',world)){
+  for(const el of $$('.node,.quiet-cluster,.muted-stack,.catalog-stack,.tag-fan',world)){
     const b=el.getBoundingClientRect();
     if(!b.width||!b.height)continue;
     const d=Math.hypot(e.clientX-b.x-b.width*.5,e.clientY-b.y-b.height*.5);
@@ -2180,6 +2346,8 @@ document.addEventListener('click',e=>{
   }
   if(e.target===layer){back();return}
   if(e.target.closest('a'))return;
+  // Let labels stay inert even on maps that use a blank tap to deselect.
+  if(e.target.closest('.branch-name,.type-head,.route-head,.row-year,.tag-year,.time-year,.shelf-year'))return;
   const btn=e.target.closest('button')||nearbyStop(e);
   if(!btn){
     if(hasOverview()&&plot.contains(e.target)&&layer.hidden)return deselect();
