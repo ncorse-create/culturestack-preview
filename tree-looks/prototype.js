@@ -24,6 +24,10 @@ for(const edge of edges){
 }
 nodes.forEach(n=>{n.up.sort(timeOrder);n.down.sort(timeOrder)});
 const byYear=nodes.slice().sort(timeOrder);
+const hasLinks=n=>!!n&&(n.up.length>0||n.down.length>0);
+// Keep the full library intact. Only the cross-media map requires an edge.
+const megaWorks=byYear.filter(hasLinks);
+const megaTitles=allTitles.filter(hasLinks);
 // The first release in a library gives a tag its date. Cover choice stays
 // independent, so the illustration can be a particularly recognizable work.
 const kindNames={genre:'Genre',subgenre:'Subgenre',scene:'Scene'};
@@ -119,7 +123,8 @@ const mapNames={tree:'Influence Tree',mega:'Mega Tree',genre:'Genre Tree'};
 const screenNames={work:'Work details',library:'Library',you:'You'};
 const feature={music:'music/kid-a',movies:'movies/blade-runner',books:'books/dune',games:'games/dark-souls',tv:'tv/the-sopranos'};
 const initialId=params.get('title');
-const start=byId.get(initialId)||nodes.find(n=>n.id.split('/')[1]===initialId)||item(feature.movies);
+const requested=byId.get(initialId)||nodes.find(n=>n.id.split('/')[1]===initialId);
+const start=requested||item(feature.movies);
 const urlMode=params.get('mode');
 const initialMode=urlMode==='genre'||params.has('group')?'genre':
   urlMode==='mega'||(!urlMode&&['2','orbit'].includes(rawLook))?'mega':'tree';
@@ -127,12 +132,13 @@ const initialPage=params.get('page');
 const initialShelf=order.includes(params.get('shelf'))?params.get('shelf'):'music';
 const tagId=params.get('group')||initialId;
 const startTag=tags.get(tagId)||tags.get('tags/'+initialShelf+'/'+tagId)||genresByShelf[initialShelf][0];
+const neutralStart=initialMode==='mega'&&(!hasLinks(requested)||params.get('browse')==='1');
 const state={
   screen:Object.hasOwn(screenNames,initialPage)?initialPage:rawLook||urlMode||initialId||params.has('group')?'map':'work',
   shelf:initialShelf,layout:params.get('layout')==='grid'?'grid':'grouped',work:start.id,
   look:[1,2,3,4].includes(+rawLook)?+rawLook:Math.max(1,slugs.indexOf(rawLook)),mode:initialMode,
   theme:params.get('theme')==='light'?'light':'dark',frame:params.get('frame')==='1',
-  browse:params.get('browse')==='1',selected:initialMode==='genre'?startTag.id:start.id,
+  browse:neutralStart||params.get('browse')==='1',selected:neutralStart?null:initialMode==='genre'?startTag.id:start.id,
   resume:false,via:null,pages:[0,0],zoom:1,x:0,y:0
 };
 const onMap=()=>state.screen==='map';
@@ -142,6 +148,8 @@ const hasOverview=()=>mega()||genre();
 const browsing=()=>hasOverview()&&state.browse;
 const phone=()=>device.clientWidth<=700;
 const mobileInput=matchMedia('(hover: none) and (pointer: coarse)');
+const phoneUI=()=>phone()||(mobileInput.matches&&Math.min(innerWidth,innerHeight)<=500);
+const paperOnly=()=>onMap()&&state.mode==='tree'&&phoneUI();
 const orbitAvailable=()=>hasOverview()&&!phone()&&!mobileInput.matches;
 const active=()=>item(state.selected);
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -152,18 +160,43 @@ const neighbors=n=>[...n.up,...n.down];
 const inScope=(n,m)=>mega()||m.shelf===n.shelf;
 const isRelated=(n,m)=>inScope(n,m)&&(n.up.includes(m)||n.down.includes(m));
 
-// Search can switch the root to any title. The map, inspector, link review,
-// fan previews and reading key all use the same one-hop selection.
+// Walk upstream and downstream separately. Turning around at a shared
+// influence would light up sibling works and eventually the entire graph.
+const pathsByWork=new Map();
+function influencePaths(n){
+  if(pathsByWork.has(n))return pathsByWork.get(n);
+  function walk(direction){
+    const distance=new Map([[n,0]]);
+    for(const [m,depth] of distance){
+      for(const peer of m[direction]){
+        if(!distance.has(peer))distance.set(peer,depth+1);
+      }
+    }
+    return distance;
+  }
+  const before=walk('up'),after=walk('down');
+  const indirect=new Set([...before,...after].filter(([,d])=>d>1).map(([m])=>m));
+  const branches=edges.filter(e=>{
+    const a=item(e.from),b=item(e.to);
+    return before.has(a)&&before.has(b)||after.has(a)&&after.has(b);
+  });
+  const paths={before,after,indirect,branches};
+  pathsByWork.set(n,paths);
+  return paths;
+}
+
 function selection(){
   const n=browsing()?null:active();
   const include=m=>inScope(n,m);
   const up=n?n.up.filter(include):[],down=n?n.down.filter(include):[];
   const linked=new Set([...up,...down]);
-  const relevant=new Set(n?[n.shelf,...[...linked].map(m=>m.shelf)]:order);
+  const paths=mega()&&n?influencePaths(n):null;
+  const indirect=paths?.indirect||new Set();
+  const relevant=new Set(n?[n.shelf,...[...linked,...indirect].map(m=>m.shelf)]:order);
   const columns=order.filter(s=>(mega()&&!phone()&&!mobileInput.matches)||relevant.has(s));
   const list=genre()?genresByShelf[active().shelf].filter(m=>!n||!phone()||m===n||linked.has(m)).sort(timeOrder):
-    byYear.filter(m=>mega()?columns.includes(m.shelf):m===n||linked.has(m));
-  return {n,up,down,linked,relevant,columns,list};
+    mega()?megaWorks.filter(m=>columns.includes(m.shelf)):byYear.filter(m=>m===n||linked.has(m));
+  return {n,up,down,linked,indirect,paths,relevant,columns,list};
 }
 const creditRole={movies:'Director',tv:'Creator',games:'Developer',books:'Author',music:'Artist'};
 const categoryName=n=>n.kind?kindNames[n.kind]:shelves[n.shelf];
@@ -178,9 +211,10 @@ const svg=content=>`<svg class="map-svg" aria-hidden="true">${content}</svg>`;
 const place=(cls,x,y,w,h,content)=>`<div class="placed ${cls}" style="${loc(x,y,w,h)}">${content}</div>`;
 function nodeButton(n,cls,style,content,tip=false){
   const a=active(), selected=!browsing()&&a===n;
-  const rank=browsing()?'available':selected?'selected':isRelated(a,n)?'linked':'context';
-  const where=genre()?({available:'',selected:'Selected. Open details. ',linked:a.up.includes(n)?'Root. ':'Branch. ',context:'Other group. '}[rank]):
-    {available:'',selected:'Selected. Open details. ',linked:a.up.includes(n)?'Source. ':'Inspired work. ',context:'Other release. '}[rank];
+  const rank=browsing()?'available':selected?'selected':isRelated(a,n)?'linked':
+    mega()&&influencePaths(a).indirect.has(n)?'indirect':'context';
+  const where=genre()?({available:'',selected:'Selected. Open details. ',linked:a?.up.includes(n)?'Root. ':'Branch. ',context:'Other group. '}[rank]):
+    {available:'',selected:'Selected. Open details. ',linked:a?.up.includes(n)?'Source. ':'Inspired work. ',indirect:'Indirect connection. ',context:'Other release. '}[rank];
   return `<button data-id="${n.id}" aria-pressed="${selected}" ${tip?'data-tip="1"':''} aria-label="${where}${nameOf(n)}" class="node ${shelfOf(n)} ${rank} ${cls}" style="${style}">${content}</button>`;
 }
 const pageCount=(list,limit)=>Math.ceil(list.length/limit);
@@ -268,18 +302,16 @@ function readingKey(){
   const time=small?'Earlier above, later below.':'Earlier on the left, later on the right.';
   if(browsing()){
     if(state.look===2)return ['Each ring follows one shelf clockwise by year. Select a cover to trace its links.','Shelf','Year'];
-    if(state.look===1||state.look===3){
-      if(!neighbors(active()).length)return ['This title has no links yet. Explore any cover or stack.',...axis];
-      return ['Dashed lines show sources. Solid lines show inspired works.',...axis];
-    }
-    return ['Shelves across, years down. Select a cover or open a stack.','Shelf','Year'];
+    if(state.look===1)return [time+' Select a cover to follow its branches.',...(small?['Branch','Year']:['Year','Branch'])];
+    if(state.look===3)return [time+' Select a work to trace its connections.',...axis];
+    return ['Shelves across, years down. Select a cover to see the works connected to it.','Shelf','Year'];
   }
   if(state.look===1)return [flow,...(small?['Year','Influence']:['Influence','Year'])];
   if(state.look===2)return ['Direct links sit inside. Other releases circle them clockwise by year.','Shelf','Year'];
   if(state.look===3)return [time+(small?(mega()?' Dots mark other releases.':''):
     mega()?' Choose a dot to change the focus.':' Each branch is a direct link.'),...(mega()?axis:small?['Branch','Year']:['Year','Branch'])];
   if(!mega())return [(small?'Sources above, inspired works below.':'Read each shelf in release order. Sources sit above the works that followed.'),'Year','Influence'];
-  return [small?'Years run down. Outlined covers are connected.':'Years run down each shelf. The selection and its direct links light up in shelf colors.','Shelf','Year'];
+  return [small?'Years run down. Outlined covers are connected.':'Years run down each shelf. Large covers show direct links. Dashed lines follow the chain.','Shelf','Year'];
 }
 function syncSpin(){
   const button=$('.spin');
@@ -288,16 +320,25 @@ function syncSpin(){
   button.setAttribute('aria-label',paused?'Resume orbit rotation':'Pause orbit rotation');
   button.title=button.getAttribute('aria-label');
   world.classList.toggle('paused',paused);
+  if(orbitTrace)orbitTrace();
 }
 function syncHeader(){
   body.classList.toggle('framed',state.frame);
   if(!hasOverview())state.browse=false;
+  if(onMap()&&mega()&&(!hasLinks(active())||state.browse)){
+    state.browse=true;
+    state.selected=null;
+  }
+  if(paperOnly())state.look=1;
   if(onMap()&&state.look===2&&!orbitAvailable())state.look=lastSharedLook;
   if(state.look!==2)lastSharedLook=state.look;
   const {look,mode,theme,frame,screen}=state;
   Object.assign(body.dataset,{look,mode,screen,browse:String(browsing()),theme});
   $('.entries').hidden=onMap();
-  $('.looks').hidden=!onMap();
+  $('.looks').hidden=!onMap()||paperOnly();
+  body.classList.toggle('paper-only',paperOnly());
+  body.classList.toggle('mobile-map',onMap()&&phoneUI());
+  $('.page-find').hidden=!onMap()||!phoneUI();
   shell.hidden=!onMap();
   entry.hidden=onMap();
   $$('button[data-destination]').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.destination===screen));
@@ -309,13 +350,17 @@ function syncHeader(){
   $('#frameBtn').innerHTML=icon(frame?'desktop':'phone')+'<span>'+frameLabel+'</span>';
   $('meta[name=theme-color]').content=theme==='dark'?'#0D0D0F':'#F5F1E8';
   if(!onMap())return;
-  const {n,up,down,linked,relevant,list}=selection();
-  $('.looks [data-look="2"]').hidden=!orbitAvailable();
+  const {n,up,down,linked,indirect,relevant,list}=selection();
+  for(const btn of $$('.looks button')){
+    btn.hidden=paperOnly()&&btn.dataset.look!=='1'||btn.dataset.look==='2'&&!orbitAvailable();
+  }
+  $('#subtitle').hidden=phoneUI();
+  $('.find').hidden=phoneUI();
   syncSpin();
   const [text,horiz,vert]=readingKey();
   $('#lookTitle').textContent=mapNames[mode];
   $('#subtitle').textContent=n&&!linked.size?
-    (mega()?'No direct links yet. Explore other releases on the map.':'This work has no direct links on the '+shelves[n.shelf]+' shelf.') : text;
+    'This work has no direct links on the '+shelves[n.shelf]+' shelf.' : text;
   document.title=lookNames[look]+' · '+mapNames[mode]+' · Culture Stack';
   $$('button[data-look]').forEach(btn=>btn.setAttribute('aria-pressed',String(look)===btn.dataset.look));
   const polar=look===2;
@@ -323,15 +368,18 @@ function syncHeader(){
     `<span class="legend-part"><b>◎</b>${horiz}</span><span class="legend-part"><b>↻</b>${vert}</span>`:
     `<span class="legend-part"><b>X</b>${horiz}${icon('arrow')}</span><span class="legend-part"><b>Y</b>${vert}${icon('down')}</span>`;
   $('#legend').setAttribute('aria-label',polar?'Outer rings by '+horiz+', years clockwise':'X axis '+horiz+', Y axis '+vert);
-  const root=active(),shelf=shelves[root.shelf];
+  const work=item(state.work);
+  const root=active()||(hasLinks(work)?work:item(feature[work.shelf])),shelf=shelves[root.shelf];
   const heading=mega()?'All five shelves':shelf+' only';
-  const scope=`<span class="phone-scope ${shelfOf(root)}">${icon(mega()?'web':root.shelf)}${heading}</span>`;
-  const secondary=`<button class="secondary-tree" data-tree="tree" data-root="${root.id}" title="Follow only ${shelf} connections from ${esc(root.title)}">
-    ${icon('tree')}<span>Influence Tree<small> · ${shelf} only</small></span>${icon('arrow')}</button>`;
+  const scope=`<span class="phone-scope ${mega()&&!n?'':shelfOf(root)}">${icon(mega()?'web':root.shelf)}${heading}</span>`;
+  const secondary=mega()?`<button class="secondary-tree" data-tree="tree" data-root="${root.id}" title="Follow only ${shelf} connections from ${esc(root.title)}">
+    ${icon('tree')}<span>Influence Tree<small> · ${shelf} only</small></span>${icon('arrow')}</button>`:
+    phoneUI()?'':`<button class="secondary-tree" data-tree="mega" data-all="1" data-root="${root.id}" title="Explore connections across all five shelves">
+      ${icon('web')}<span>Mega Tree<small> · All shelves</small></span>${icon('arrow')}</button>`;
   const tagButtons=kinds.map(k=>`<button class="kind-key ${shelfOf(root)}" data-kind="${k}" title="Find ${kindNames[k].toLowerCase()}s">${icon(k)}${kindNames[k]}</button>`).join('');
-  $('#mapLinks').innerHTML=genre()?tagButtons:scope+(mega()?secondary:'');
+  $('#mapLinks').innerHTML=genre()?tagButtons:scope+secondary;
   const searchLabel=genre()?'Find a group':'Find a title';
-  $('.compact-search').setAttribute('aria-label',searchLabel);
+  $('.page-find').setAttribute('aria-label',searchLabel);
   $('.find').innerHTML=icon('search')+searchLabel+' <kbd>/</kbd>';
   $('.find').title=searchLabel;
   plot.setAttribute('aria-label','Drag to pan. Scroll or pinch to zoom. Select a '+(genre()?'group':'title')+' to see its connections. Select it again for details.');
@@ -343,8 +391,8 @@ function syncHeader(){
     (hasOverview()?'':`<span>${sources} ${icon('arrow')} ${down.length} inspired</span>`);
   $('.show-all').hidden=!hasOverview()||browsing();
   $('.show-all').title=genre()?'Show all groups on this shelf':'Deselect and show every shelf';
-  const label=linked.size+(linked.size===1?' direct link':' direct links');
-  const total=genre()?list.length+' groups':nodes.length+' titles';
+  const label=indirect.size?linked.size+' direct · '+indirect.size+' indirect':linked.size+(linked.size===1?' direct link':' direct links');
+  const total=genre()?list.length+' groups':megaWorks.length+' titles';
   $('#miniStats').textContent=(genre()?shelf+' · ':'')+(browsing()?total:label);
   $('#summary').textContent=browsing()?total+' · '+(genre()?shelf:order.length+' shelves'):label;
   syncCrumbs();
@@ -352,13 +400,84 @@ function syncHeader(){
 function syncCrumbs(){
   const n=active(),btn=$('#goBack');
   btn.title='Back to '+(parentLabel||(mega()?(browsing()?'You':'Work details'):'Library'));
+  if(mega()&&browsing()){
+    $('#crumbs').replaceChildren();
+    $('#crumbs').setAttribute('aria-label','All connected works');
+    return;
+  }
   const verb=state.resume?'Return to':'Explore';
   $('#crumbs').innerHTML=browsing()?
     `<button class="here" data-action="resume" title="${verb} ${nameOf(n)}">${icon('focus')}<span class="truncate">${verb} ${esc(n.title)}</span></button>`:
     `<button class="here ${shelfOf(n)}" data-action="current" title="Details for ${nameOf(n)}" aria-label="Details for ${nameOf(n)}"><span class="spot"></span><span class="truncate">${esc(n.title)}</span><span class="year">${n.year}</span>${icon('caret')}</button>`;
 }
 let lastSize='';
+// Route from the rendered covers, so a caption, crowded shelf, or a
+// different aspect ratio never detaches a branch from its endpoints.
+let orbitTrace=null,traceFrame=0;
+function stopTracing(){
+  cancelAnimationFrame(traceFrame);
+  orbitTrace=null;
+}
+function traceConnections({n,paths,compact}){
+  const orbit=state.look===2,signal=state.look===3;
+  if(!mega()||!n&&!orbit)return;
+  // Signal rails and Orbit spokes already carry the direct edges.
+  const links=n?paths.branches.filter(e=>!(orbit||signal)||e.from!==n.id&&e.to!==n.id):edges;
+  if(!links.length)return;
+  const anchors=new Map();
+  for(const el of $$('.node:not(.context)',world)){
+    const anchor=el.matches('.inline,.rail-tile')?el:$('.print-wrap',el)||el;
+    anchors.set(el.dataset.id,anchor);
+  }
+  const vertical=state.look===4||compact;
+  function centers(){
+    const rect=world.getBoundingClientRect(),scale=rect.width/world.clientWidth;
+    const positions=new Map();
+    for(const [id,el] of anchors){
+      const b=el.getBoundingClientRect();
+      positions.set(id,{x:fixed((b.left+b.width/2-rect.left)/scale),y:fixed((b.top+b.height/2-rect.top)/scale)});
+    }
+    return positions;
+  }
+  function curve(edge,points){
+    const a=points.get(edge.from),b=points.get(edge.to);
+    if(orbit)return `M${a.x} ${a.y}L${b.x} ${b.y}`;
+    // Bow around intermediate stops when a path stays on one rail.
+    if((signal||state.look===4)&&Math.abs(vertical?a.x-b.x:a.y-b.y)<8){
+      const shift=clamp(15,Math.hypot(a.x-b.x,a.y-b.y)*.25,compact?31:58);
+      const x=(a.x+b.x)/2+(vertical?shift:0),y=(a.y+b.y)/2+(vertical?0:shift);
+      return `M${a.x} ${a.y}Q${x} ${y} ${b.x} ${b.y}`;
+    }
+    return edgeCurve(a,b,vertical);
+  }
+  const points=centers();
+  const markup=links.map(e=>{
+    const direct=n&&(e.from===n.id||e.to===n.id);
+    const peer=n&&paths.before.has(item(e.from))&&e.from!==n.id?item(e.from):item(e.to);
+    const cls=n?'path-link '+(direct?'direct-path':'extended-path'):'overview-wire';
+    return thread(e,curve(e,points),cls,peer);
+  }).join('');
+  const layer=$('.map-svg',world);
+  layer.insertAdjacentHTML('beforeend',markup);
+  if(!orbit)return;
+  // Follow the slow CSS motion paths, never the stationary center. A
+  // paused orbit and all other views need no ongoing measurements.
+  const lines=$$('path.extended-path,path.overview-wire',layer);
+  let last=0;
+  orbitTrace=(now=0)=>{
+    cancelAnimationFrame(traceFrame);
+    if(!now||now-last>65){
+      const positions=centers();
+      lines.forEach((path,i)=>path.setAttribute('d',curve(links[i],positions)));
+      last=now;
+    }
+    if(!paused)traceFrame=requestAnimationFrame(orbitTrace);
+  };
+  orbitTrace();
+}
+
 function draw(smooth=false){
+  stopTracing();
   clearHover();
   closeFan();
   groups=[];
@@ -373,15 +492,14 @@ function draw(smooth=false){
   let markup='';
   if(browsing()&&state.look!==2)markup=genre()?genreOverview(ctx):catalogMap(ctx);
   else if(!hasOverview()&&!linked.size){
-    const count=neighbors(n).length;
-    const action=count?'See '+count+(count===1?' link':' links')+' in Mega Tree':'Explore Mega Tree';
     markup=state.look===3&&!compact?singleSignal({...ctx,h:h-52}):
       selectedCard(n,w/2,h/2-35,compact?Math.min(w-48,314):Math.min(330,w*.35),compact?116:Math.min(h-117,442),compact);
-    markup+=`<div class="no-results"><button data-tree="mega" data-root="${n.id}">${action} ${icon('arrow')}</button></div>`;
+    markup+=`<div class="no-results"><button data-tree="mega" data-root="${n.id}" data-all="1">Explore Mega Tree ${icon('arrow')}</button></div>`;
   }else markup=render(ctx);
   world.innerHTML=markup;
   delete world.dataset.detail;
   transform(smooth);
+  traceConnections(ctx);
 }
 function refresh({reset=true,pages=true}={}){
   if(pages)state.pages=[0,0];
@@ -391,6 +509,7 @@ function refresh({reset=true,pages=true}={}){
     if(entry.childElementCount)entry.replaceChildren();
     draw();
   }else{
+    stopTracing();
     world.replaceChildren();
     $('#mapLinks').replaceChildren();
     renderEntry();
@@ -423,7 +542,9 @@ function libraryPage(){
     <header class="entry-heading"><h1>Library</h1><div role="group" class="switch layouts" aria-label="Library layout">${views}</div></header>
     <div class="shelf-picker" role="group" aria-label="Media shelf">${tabs}</div>
     ${grouped?links:''}
-    <div class="library-caption mono"><span>${unitCount(shelf,works.length)}</span><span>${grouped?'Grouped by genre':'Release order'}</span></div>
+    <div class="library-caption mono"><span>${unitCount(shelf,works.length)} · ${grouped?'Grouped':'By year'}</span>
+      <button class="library-mega" data-tree="mega" data-all="1" data-root="${feature[shelf]}">${icon('web')}Mega Tree ${icon('arrow')}</button>
+    </div>
     ${grouped?rows:'<div class="work-grid">'+works.map(workLink).join('')+'</div>'}
   </div>`;
 }
@@ -436,10 +557,12 @@ function treePreview(n){
   </span>`;
 }
 function megaEntryLink(n,all=false){
+  all=all||!hasLinks(n);
+  const sample=hasLinks(n)?n:item(feature.movies);
   return `<button class="mega-cta" data-tree="mega" data-root="${n.id}" data-all="${+all}" aria-label="Open Mega Tree${all?'':' for '+esc(n.title)}">
     <span class="mega-text"><span class="mega-kicker mono">${icon('web')}All five shelves</span>
     <strong>Mega Tree ${icon('arrow')}</strong>
-    <span>${all?'Explore connections across your library.':'Trace this work across music, games, books, film and TV.'}</span></span>${treePreview(n)}</button>`;
+    <span>${all?'Explore '+megaWorks.length+' connected works across your library.':'Trace this work across music, games, books, film and TV.'}</span></span>${treePreview(sample)}</button>`;
 }
 function workPage(){
   const n=item(state.work);
@@ -499,7 +622,7 @@ function record(page='map',push=false){
       if(genre()){
         q.set('shelf',active().shelf);
         q.set('group',state.selected.split('/').at(-1));
-      }else q.set('title',state.selected);
+      }else if(state.selected)q.set('title',state.selected);
       if(browsing())q.set('browse','1');
     }else{
       q.set('page',state.screen);
@@ -541,7 +664,8 @@ function navigate(next,replace=false){
 }
 function openMap(mode,root,all=false){
   const n=item(root)||(mode==='genre'?genresByShelf[state.shelf][0]:item(state.work));
-  navigate({screen:'map',mode,selected:n.id,browse:all&&mode!=='tree',via:null,
+  const neutral=mode==='mega'&&(all||!hasLinks(n));
+  navigate({screen:'map',mode,selected:neutral?null:n.id,browse:neutral||all&&mode==='genre',via:null,
     work:n.kind?state.work:n.id,resume:false,look:mode==='tree'&&state.look===2?lastSharedLook:state.look});
 }
 function openEntry(screen,work=state.work,shelf=state.shelf){
@@ -568,13 +692,14 @@ function deselect(){
   if(!onMap()||!hasOverview()||browsing())return;
   depart();
   state.browse=true;
-  state.resume=true;
+  state.resume=genre();
+  if(mega()){state.selected=null;state.via=null}
   refresh();
   record();
   // Keep the pan/zoom layer stable when the overview replaces a focused
   // branch. Animate the new covers without scaling their hit targets.
-  if(!reducedMotion.matches){
-    $$('.group-tile .print-wrap,.catalog-stack .stack-mark',world).forEach(el=>{
+  if(!reducedMotion.matches&&genre()){
+    $$('.group-tile .print-wrap',world).forEach(el=>{
       el.animate([{opacity:.25,scale:'.87'},{opacity:1,scale:'1'}],{duration:240,easing:'ease-out'});
     });
   }
@@ -591,15 +716,16 @@ function animateChoice(origin){
     {translate:px(x)+' '+px(y),scale:origin?'.58':'.89',opacity:.45},
     {translate:'0 0',scale:'1.025',opacity:1,offset:.8},{translate:'0 0',scale:'1',opacity:1}
   ],{duration:330,easing:'cubic-bezier(.2,.7,.26,1)'});
-  $$('.linked,.wire',world).forEach((el,i)=>{
+  $$('.linked,.indirect,.wire',world).forEach((el,i)=>{
     el.animate([{opacity:0},{opacity:1}],{duration:230,delay:50+Math.min(i,10)*11,fill:'backwards'});
   });
 }
 function focusNode(n=active()){
+  if(!n){$('#goBack').focus({preventScroll:true});return}
   $('.node[data-id="'+n.id+'"]',world)?.focus({preventScroll:true});
 }
 function selectWork(n,btn,keyboard=false){
-  if(!n)return;
+  if(!n||mega()&&!hasLinks(n))return;
   const same=!browsing()&&n===active(),fromMap=btn&&world.contains(btn);
   if(same&&(fromMap||fan.contains(btn)))return showDetails();
   const origin=btn&&(fromMap||fan.contains(btn))?btn.getBoundingClientRect():null;
@@ -622,7 +748,7 @@ function returnToOrigin(){
   if(parentLabel){history.back();return}
   if(!onMap())return;
   // Direct links have no in-prototype predecessor. Return to their natural entry.
-  if(mega())navigate({screen:browsing()?'you':'work',work:active().id},true);
+  if(mega())navigate({screen:neutralStart?'you':'work',work:state.work},true);
   else navigate({screen:'library',shelf:active().shelf,layout:'grouped'},true);
 }
 function back(){
@@ -638,7 +764,7 @@ function back(){
   returnToOrigin();
 }
 function changeView(key,value){
-  if(state[key]===value||key==='look'&&value===2&&!orbitAvailable())return;
+  if(state[key]===value||key==='look'&&(paperOnly()||value===2&&!orbitAvailable()))return;
   closeFan();
   if(key==='theme'){
     state.theme=value;syncHeader();saveMap();return;
@@ -809,7 +935,7 @@ function showArt(push=true){
 function showPicker(filter='all'){
   const tagSearch=genre();
   const filters=tagSearch?kinds:order;
-  const source=tagSearch?genresByShelf[active().shelf].slice().sort((a,b)=>a.title.localeCompare(b.title,'en')):allTitles;
+  const source=tagSearch?genresByShelf[active().shelf].slice().sort((a,b)=>a.title.localeCompare(b.title,'en')):mega()?megaTitles:allTitles;
   dialog={type:'find',filter:filters.includes(filter)?filter:'all'};
   const choices=['all',...filters].map(k=>{
     const label=tagSearch?icon(k)+kindNames[k]:'<span class="spot"></span>'+shelves[k];
@@ -1006,28 +1132,28 @@ function slides(){
   }
   const first={
     1:`Sources sit ${source}. Works they inspired sit ${effect}. Follow a thread to a cover.`,
-    2:'The middle planet is selected. Sources sit on the left, inspired works on the right. Pause the outer rings whenever you like.',
+    2:'Choose a planet to bring it to the center. Sources sit on the left and inspired works on the right. Pause the rings any time.',
     3:`Read ${vertical?'down':'from left to right'} through time. ${full?'Busy shelves split into labeled branches.':'Follow the branches from sources to the works they inspired.'}`,
-    4:full?(vertical?'Years run down. Choose Dune and only Books and Film stay in view.':'Each column is a shelf. Years run down. Look for the outlined selection and the covers connected to it.'):
+    4:full?(vertical?'Years run down. Choose The Handmaid’s Tale and only the Books and TV shelves stay in view.':'Each column is a shelf. Years run down. Follow the outlines to see which works are connected.'):
       'Read each row in release order. The top row holds sources, the bottom row holds works the selection inspired.'
   };
-  const scope=full?'Mega Tree connects all five shelves.':'Influence Tree stays on one shelf.';
+  const scope=full?'Mega Tree shows works with links across five shelves.':'Influence Tree stays on one shelf.';
   const fanText=vertical?'Tap a stack to spread out its covers. Swipe to see more.':'Hover over a stack to preview the works inside.';
   const second={
-    1:full?['Follow the trail',fanText+' Show all keeps the last work’s connections in view.']:
-      ['Read the connections','Follow a thread to a cover. When a branch needs another page, use the arrows or the + button to see the rest.'],
-    2:['Explore the rings','Dots mark other releases on each shelf. Hover for a title or click to follow a different work. Show all restores every cover.'],
+    1:full?['Follow the trail','Large covers show direct links. Dashed lines lead to smaller covers farther along the chain. '+fanText]:
+      ['Read the connections',vertical?'Tap any cover to follow its branch. More works wrap onto another row. Pinch to zoom in.':'Follow a thread to a cover. When a branch needs another page, use the arrows or the + button to see the rest.'],
+    2:['Explore the rings','Large planets are direct links. Highlighted dots and dashed lines trace indirect links. Hover for a title or click a dot to explore.'],
     3:!vertical?['Explore the same year','Dots on the year line are other '+(full?'releases, colored by shelf.':'works on this shelf.')+' Hover for a title or click to make it the focus.']:
-      full?['Pick another release','A dot is one release. A ring holds several. Tap a ring to see its covers or zoom in to separate the dots.']:
+      full?['Pick another release','Bright dots trace indirect links. Tap a faint ring to spread out its covers, or zoom in to separate the dots.']:
       ['Follow a connection','Each branch leads to a related work. Tap its cover to see which works shaped it and what it inspired.'],
-    4:full?['Follow the color','Outlines match each shelf. Gray covers have no direct link to the selection. '+fanText]:
+    4:full?['Follow the color','Shelf colors trace connected works. Gray covers sit outside this chain. '+fanText]:
       ['Follow a connection',action+' a cover to bring its sources and the works it inspired onto the shelves.']
   }[state.look];
-  const reset=full?' Use Show all or '+action.toLowerCase()+' empty space to restore every shelf.':' In details, open the artwork or '+action.toLowerCase()+' the background to return.';
+  const reset=full?' Show all or '+(vertical?'tapping':'clicking')+' empty space clears the selection.':' In details, open the artwork or '+action.toLowerCase()+' the background to return.';
   return [
     [full?'Follow links across media':'Explore one shelf',scope+' '+first[state.look]],
     second,
-    [vertical?'Explore in two taps':'Explore in two clicks',action+' a work to highlight its links. '+action+' it again for details.'+reset]
+    [vertical?'Explore in two taps':'Explore in two clicks',action+(full?' to enlarge direct links and trace indirect ones.':' a work to highlight its links.')+' '+action+' again for details.'+reset]
   ];
 }
 function yearDemo(){
@@ -1048,10 +1174,10 @@ function yearDemo(){
   </div>`;
 }
 function shelfDemo(){
-  // Dune has connections on exactly two shelves in this catalog.
-  const rows=[item('books/foundation'),item('books/dune'),item('movies/star-wars')];
+  // This chain, including its indirect links, stays on Books and TV.
+  const rows=[item('books/nineteen-eighty-four'),item('books/the-handmaids-tale'),item('tv/the-handmaids-tale-tv')];
   const labels=order.map((s,i)=>{
-    const keep=s==='movies'||s==='books',shift=s==='books'?-125:25;
+    const keep=s==='tv'||s==='books',shift=s==='books'?-125:-75;
     return `<div class="demo-band shelf-${s} ${keep?'keep':'leave'}" style="left:${i*20}%;--shift:${shift}%">
       <span>${icon(s)}</span>${rows.map((m,r)=>m.shelf===s?`<span class="demo-book ${r===1?'chosen':''}" style="top:${29+28*r}%">${print(m)}</span>`:'').join('')}</div>`;
   }).join('');
@@ -1223,7 +1349,7 @@ function genreOverview({w,h,cx,compact,list}){
 
 /* Paper Trail: a spread of title cards. All siblings stay in catalog year order. */
 function drawTrail(ctx){
-  if(mega())return trailIndex(ctx);
+  if(mega()||paperOnly())return trailIndex(ctx);
   if(ctx.compact)return phoneTrail(ctx);
   const {w,h,cx,cy,n,up,down,overview}=ctx;
   const double=up.length&&down.length;
@@ -1240,15 +1366,17 @@ function drawTrail(ctx){
   const heroClass=(n.title.length>25?'very-long':n.title.length>15?'long':'');
   const titleSize=n.title.length>25?clamp(19,rootW*.089,28):n.title.length>15?clamp(23,rootW*.106,31):clamp(24,rootW*.125,39);
   const heroFit=typeFit(n.title,rootW-41,titleSize,17,n.title.length>25?3:2);
-  let content=nodeButton(n,'hero '+heroClass,loc(rx,heroY,rootW,heroH),
+  let content=genre()?nodeButton(n,'hero '+heroClass,loc(rx,heroY,rootW,heroH),
     `<span class="hero-art" style="${jacket(n)}">${print(n)}<span class="root-badge mono">${icon('focus')}Selected</span></span>
-     <span class="hero-copy">${eyebrow(n)}<strong class="hero-title" style="font-size:${px(heroFit.size)}">${esc(n.title)}</strong><span class="credit truncate">${esc(creditLine(n))}</span></span>`);
+     <span class="hero-copy">${eyebrow(n)}<strong class="hero-title" style="font-size:${px(heroFit.size)}">${esc(n.title)}</strong><span class="credit truncate">${esc(creditLine(n))}</span></span>`):
+    selectedCard(n,rx,heroY,rootW,heroH);
   let wires='';
   [up,down].forEach((side,dir)=>{
     if(!side.length)return;
     const list=overview?side:paged(side,max,dir), count=list.length;
     const sign=dir?1:-1;
-    const x1=rx+sign*(rootW/2-1),x2=x1+sign*(between+1),x=x2+sign*leafW/2;
+    const centerWidth=genre()?rootW:Math.min(rootW,artWidth(n,heroH-108)+16);
+    const x1=rx+sign*(centerWidth/2-1),x2=rx+sign*(rootW/2+between),x=x2+sign*leafW/2;
     const headerH=overview?0:34;
     const avail=h-headerH-20;
     const space=overview?Math.min(13,h/(count*5)):Math.min(gap+(max-count)*2,20);
@@ -1261,7 +1389,7 @@ function drawTrail(ctx){
     list.forEach((m,i)=>{
       const y=mid+(i-(count-1)/2)*(cardH+space);
       const span=Math.min(heroH*.5,block*.56);
-      const anchorY=cy+(i-(count-1)/2)*span/Math.max(1,count-1);
+      const anchorY=cy-(genre()?0:Math.min(46,heroH*.14))+(i-(count-1)/2)*span/Math.max(1,count-1);
       const dx=x2-x1;
       const path=`M${fixed(x1)} ${fixed(anchorY)}C${fixed(x1+dx*.49)} ${fixed(anchorY)},${fixed(x1+dx*.51)} ${fixed(y)},${fixed(x2)} ${fixed(y)}`;
       const arrowX=dir?x2-1:x1-1,arrowY=dir?y:anchorY,sz=3.8;
@@ -1351,8 +1479,8 @@ function periodOf(n){return periods.findIndex(([lo,hi])=>n.year>=lo&&n.year<hi)}
 const generation=m=>m.depth??=Math.max(0,...m.up.map(source=>generation(source)+1));
 function relatedStack(m,x,y,size,style){
   const index=periodOf(m),depth=generation(m);
-  const {n,linked,list:releases}=selection();
-  const list=releases.filter(t=>t!==n&&!linked.has(t)&&periodOf(t)===index&&generation(t)===depth);
+  const {n,linked,indirect,list:releases}=selection();
+  const list=releases.filter(t=>t!==n&&!linked.has(t)&&!indirect.has(t)&&periodOf(t)===index&&generation(t)===depth);
   if(list.length<2)return '';
   const label=(depth?'Generation '+depth:'Origins')+' · '+periods[index][2];
   const context=depth?'Works with '+depth+' '+(depth===1?'link':'links')+' in their longest chain of influences.':'Works with no recorded sources.';
@@ -1382,22 +1510,29 @@ function eraStrip(list,w,h,y){
 }
 function journalCard(n,x,y,width,height,small,hideText=false){
   const showCredit=!small&&height>=132;
-  const cap=hideText?0:small?29:showCredit?56:36;
+  const brief=!small&&height<88;
+  const cap=hideText?0:small?29:showCredit?56:brief?22:36;
   const ah=Math.max(18,Math.min(height-cap,width*(n.shelf==='music'?1:1.39),small?136:202));
   const aw=artWidth(n,ah);
-  const size=small?clamp(10,width*.142,12):clamp(12,width*.096,14);
+  const size=small?clamp(10,width*.142,12):brief?11:clamp(12,width*.096,14);
   const title=`<span class="caption" style="font-size:${px(size)}"><span>${esc(n.title)}</span>${showCredit?'<small class="credit truncate">'+esc(n.creator)+'</small>':''}</span>`;
-  const date=small?'':`<span class="cover-year">${n.year}</span>`;
-  const tile=nodeButton(n,'journal',loc(x,y,width,ah+cap)+`--poster-w:${px(aw)};--poster-h:${px(ah)};`,
+  const date=small||aw<44?'':`<span class="cover-year">${n.year}</span>`;
+  const tile=nodeButton(n,brief?'journal brief':'journal',loc(x,y,width,ah+cap)+`--poster-w:${px(aw)};--poster-h:${px(ah)};`,
     `<span class="print-wrap">${print(n)}${date}</span>${hideText?'':title}`,true);
-  return tile+relatedStack(n,x+aw/2,y-(ah+cap)/2+2,19,'zoom-fan');
+  return mega()?tile+relatedStack(n,x+aw/2,y-(ah+cap)/2+2,19,'zoom-fan'):tile;
 }
 function selectedCard(n,x,y,w,h,inline=false){
   const cls='selected-card'+(inline?' inline':'');
-  const titleWidth=inline?w-artWidth(n,h-10)-40:w-14;
+  const titleWidth=inline?w-Math.min(artWidth(n,h-10),w*.425)-32:w-14;
   // Long compound tags can break at a hyphen even if the label has no spaces.
   const title=n.kind?n.title.replaceAll('-','- '):n.title;
-  const {size,lines}=typeFit(title,titleWidth,inline?22:n.kind?25:28,inline?13:16,inline?2:3);
+  const fit=typeFit(title,titleWidth,inline?22:n.kind?25:28,inline?13:16,inline?2:3);
+  const lines=fit.lines;
+  let size=fit.size;
+  if(inline&&w<220){
+    const longest=Math.max(...title.split(' ').map(word=>textWidth(word,size,'Spectral',700)-.04*size*word.length));
+    if(longest>titleWidth)size=Math.max(13,size*titleWidth/longest);
+  }
   const ah=inline?Math.min(h-10,w*.425/(n.shelf==='music'?1:.69)):Math.max(56,Math.min(h-72-size*Math.min(4,lines)*1.07,w*(n.shelf==='music' ? .94:1.32),350));
   const card=nodeButton(n,cls,loc(x,y,w,h)+`--poster-w:${px(artWidth(n,ah))};--poster-h:${px(ah)};`,
     `<span class="print-wrap">${print(n)}</span><span class="selection-meta">${eyebrow(n)}
@@ -1409,39 +1544,62 @@ function selectedCard(n,x,y,w,h,inline=false){
   return card+relatedStack(n,badgeX,badgeY,inline?28:32,'focus-fan');
 }
 function trailIndex(ctx){
-  const {w,h,cx,n,up,down,compact,linked}=ctx;
-  const others=compact?[]:ctx.list.filter(m=>m!==n&&!linked.has(m));
+  const {w,h,cx,n,up,down,compact,linked,indirect,paths}=ctx;
+  // Direct works keep the large covers closest to the selection. Each
+  // further step in either direction gets a separate band of small covers.
+  const tiers=[paths?.before,paths?.after].map(distances=>{
+    const levels=[];
+    for(const [work,depth] of distances||[]){
+      if(depth>1)(levels[depth-2]??=[]).push(work);
+    }
+    return levels;
+  });
+  const others=compact||!mega()?[]:ctx.list.filter(m=>m!==n&&!linked.has(m)&&!indirect.has(m));
   const strip=others.length?clamp(60,h*.138,91):0;
   const room=h-strip,mid=room/2;
   let html=others.length?eraStrip(others,w,strip,room):'',lines='';
   if(!linked.size)return html+selectedCard(n,cx,mid,compact?w*.77:213,compact?104:room*.79,compact);
   if(compact){
-    const hero=clamp(60,room*.236,126),wide=Math.min(w-44,315),head=room<286?20:24;
-    const cols=w>=535?7:w>=370||room<286?5:4;
+    const levels=tiers[0].length+tiers[1].length;
+    const band=clamp(14,room*.27/Math.max(levels,4),38);
+    const hero=mega()?clamp(55,(room-levels*band)*.236,126):clamp(64,room*.26,156);
+    const head=room<286?20:24;
+    const titleWidth=Math.max(textWidth(n.title,22,'Spectral',700),textWidth(n.creator,14),108);
+    const wide=Math.min(w-44,315,mega()?315:artWidth(n,hero-10)+titleWidth+36);
+    const cols=clamp(4,Math.floor((w-10)/(room<380?60:68)),7);
     const sets=[up,down].map(list=>{
       const count=Math.max(1,Math.ceil(list.length/cols));
-      const per=Math.ceil(list.length/count);
+      const per=mega()?Math.ceil(list.length/count):cols;
       return Array.from({length:count},(_,i)=>list.slice(i*per,(i+1)*per));
     });
     const branches=[up,down].filter(list=>list.length).length;
     const rows=sets.reduce((sum,set)=>sum+(set[0].length?set.length:0),0);
-    const cell=Math.min(172,(room-hero-branches*(head+12)-8)/rows);
-    const block=list=>list[0].length?list.length*cell+head+12:0;
-    const rootY=mid+(block(sets[0])-block(sets[1]))/2;
+    const cell=Math.min(172,(room-hero-branches*(head+12)-8-levels*band)/rows);
+    const block=i=>sets[i][0].length?sets[i].length*cell+head+12+tiers[i].length*band:0;
+    const rootY=mid+(block(0)-block(1))/2;
     html+=selectedCard(n,cx,rootY,wide,hero,true);
     sets.forEach((section,dir)=>{
       const list=dir?down:up;
       if(!list.length)return;
       const sign=dir?1:-1,join=rootY+sign*hero/2;
-      html+=place('family-head',cx,join+sign*(block(section)-head/2),w-24,head,branchHeading(list,dir));
+      html+=place('family-head',cx,join+sign*(block(dir)-head/2),w-24,head,branchHeading(list,dir));
+      tiers[dir].forEach((level,i)=>{
+        const across=Math.min((w-12)/level.length,62),size=Math.min(band*.68,across*.75);
+        const y=join+sign*(12+section.length*cell+(i+.5)*band);
+        level.forEach((m,j)=>{
+          const x=cx+(j-(level.length-1)/2)*across;
+          html+=miniature(m,x,y,size,'',Math.min(band,across));
+        });
+      });
       section.forEach((titles,row)=>{
         const distance=dir?row:section.length-row-1;
-        const width=Math.min((w-12)/titles.length,149);
+        const width=Math.min((w-12)/(mega()?titles.length:section[0].length),149);
         const y=join+sign*(12+(distance+.5)*cell);
         titles.forEach((m,i)=>{
-          const x=cx+(i-(titles.length-1)/2)*width,anchor=cx+(x-cx)*.53;
+          const x=cx+(i-(titles.length-1)/2)*width;
+          const anchor=cx-wide/2+artWidth(n,hero-10)/2+6+(x-cx)*.11;
           const end=y-sign*cell*.44;
-          if(!distance)lines+=`<path class="wire branch-wire ${shelfOf(m)}" data-link="${m.id}" d="M${anchor} ${join}Q${x} ${join+sign*5} ${x} ${end}"/>`;
+          if(!mega())lines+=`<path class="wire branch-wire ${shelfOf(m)}" data-link="${m.id}" d="M${anchor} ${join}Q${x} ${join+sign*5} ${x} ${end}"/>`;
           html+=journalCard(m,x,y,width-4,cell-4,true,cell<55);
         });
       });
@@ -1451,26 +1609,36 @@ function trailIndex(ctx){
     const solo=Math.max(up.length,down.length);
     const lead=solo<=2?w*.26:Math.max(heroW*.61,w*.168);
     const rx=both?cx:up.length?w-lead:lead;
-    const sideW=both?(w-heroW-89)/2:Math.min(w-lead-heroW/2-72,Math.max(249,solo*156));
+    const span=both?(w-heroW-89)/2:w-lead-heroW/2-72;
     html+=selectedCard(n,rx,mid+3,heroW,room*.89);
     [up,down].forEach((list,dir)=>{
       if(!list.length)return;
-      const maxCols=clamp(1,Math.ceil(Math.sqrt(list.length*sideW/room)),Math.max(1,Math.floor(sideW/95)));
+      const levels=tiers[dir];
+      const band=Math.min(66,span*.4/Math.max(1,levels.length));
+      const extra=levels.length*band;
+      const sideW=both?span-extra:Math.min(span-extra,Math.max(249,solo*156));
+      const maxCols=clamp(1,Math.ceil(Math.sqrt(list.length*sideW/room)),Math.max(1,Math.floor(sideW/70)));
       const rows=Math.ceil(list.length/maxCols),cols=Math.ceil(list.length/rows);
       const stepX=Math.min(sideW/cols,207);
       const stepY=Math.min((room-44)/rows,266),sign=dir?1:-1;
-      const center=both?(dir?w-15-sideW/2:15+sideW/2):dir?(rx+heroW*.5+w)*.5:(rx-heroW*.5)*.5;
-      html+=place('family-head',center,20,sideW,32,branchHeading(list,dir));
+      const half=both?(dir?w-15-span/2:15+span/2):dir?(rx+heroW*.5+w)*.5:(rx-heroW*.5)*.5;
+      const center=half-sign*extra/2;
+      html+=place('family-head',half,20,sideW+extra,32,branchHeading(list,dir));
+      levels.forEach((level,i)=>{
+        const x=center+sign*(sideW/2+(i+.5)*band);
+        const pitch=Math.min((room-46)/level.length,82);
+        level.forEach((m,j)=>{
+          const y=mid+17+(j-(level.length-1)/2)*pitch;
+          html+=miniature(m,x,y,Math.min(band*.68,pitch*.72),'',Math.min(pitch,band));
+        });
+      });
       const width=Math.min(stepX-6,197);
       list.forEach((m,i)=>{
         const col=Math.floor(i/rows),row=i%rows;
         const colCount=Math.min(rows,list.length-col*rows);
         const x=center+(col-(cols-1)/2)*stepX;
         const y=mid+17+(row-(colCount-1)*.5)*stepY;
-        const ax=rx+sign*heroW*.315,ay=mid+(i-(list.length-1)/2)*room*.33/Math.max(1,list.length-1);
-        const dx=x-ax;
-        lines+=`<path class="wire branch-wire ${shelfOf(m)}" data-link="${m.id}" d="M${ax} ${ay} C${ax+dx*.5} ${ay},${x-dx*.48} ${y-14},${x} ${y-14}"/>`;
-        html+=journalCard(m,x,y,width,stepY-8,false,stepY<72);
+        html+=journalCard(m,x,y,width,stepY-8,false,stepY<58);
       });
     });
   }
@@ -1493,12 +1661,14 @@ function orbText(n,width,fs,side=''){
   const label=typeFit(n.title,width,fs,Math.min(11,fs),2,'Inter');
   return `<span class="planet-caption ${side}" style="width:${px(width)};--fs:${px(label.size)}"><strong>${esc(n.title)}</strong>${eyebrow(n)}${side?'':'<span class="credit truncate">'+esc(n.creator)+'</span>'}</span>`;
 }
-function orbitCenter(n,x,y,d,width){
+function orbitCenter(n,x,y,d,width,short){
   const fit=typeFit(n.title,width,clamp(20,d*.207,32),15,2);
-  return nodeButton(n,'satellite hub',loc(x,y,d,d)+`--ts:${px(fit.size)};`,planet(n)+orbText(n,width,fit.size),true);
+  return nodeButton(n,short?'satellite hub short':'satellite hub',loc(x,y,d,d)+`--ts:${px(fit.size)};`,planet(n)+orbText(n,width,fit.size),true);
 }
 function spoke(n,d,path){
-  return `<g class="wire orbit-wire ${shelfOf(n)} ${d?'outgoing':'incoming'}" data-link="${n.id}"><path class="spoke" d="${path}" marker-end="url(#arrow-${n.shelf})"/></g>`;
+  const e=mega()?edgeBetween(n,active()):null;
+  const link=e?`data-from="${e.from}" data-to="${e.to}"`:`data-link="${n.id}"`;
+  return `<g class="wire orbit-wire ${shelfOf(n)} ${d?'outgoing':'incoming'}" ${link}><path class="spoke" d="${path}" marker-end="url(#arrow-${n.shelf})"/></g>`;
 }
 
 // Rotate only the outer rings, leaving every direct cover and caption
@@ -1509,19 +1679,27 @@ function drawOrbit({w,h,cx,cy,n,up,down,linked,list}){
   const center=linked.size?Math.min(rx*1.08,ry*.86,176):Math.min(rx*1.33,ry,196);
   let lines='',html='';
   const rings=genre()?kinds:order;
-  rings.forEach((key,index)=>{
+  const arcSpacing=CSS.supports('offset-path','path("M0 0L5 5")');
+  const tracks=rings.map((key,index)=>{
     const s=genre()?active().shelf:key;
     const others=list.filter(m=>(genre()?m.kind:m.shelf)===key&&m!==n&&!linked.has(m));
     const t=index/(rings.length-1);
     const a=w*(n ? .347+.126*t:.17+.288*t),b=h*(n ? .353+.118*t:.176+.28*t);
+    // CSS motion paths distribute by arc length. Use the tightest ring
+    // to size every neutral planet, including those on the outer tracks.
+    const diameter=arcSpacing?a+b:2*Math.min(a,b);
+    return {s,others,a,b,gap:Math.PI*diameter*.83/Math.max(1,others.length)};
+  });
+  const common=Math.min(clamp(20,h*.054,46),...tracks.map(t=>t.gap));
+  tracks.forEach(({s,others,a,b},index)=>{
     lines+=track(cx,cy,a,b,'outer','shelf-'+s);
     const path=`path('M${cx} ${cy-b}a${a} ${b} 0 1 1 0 ${b*2}a${a} ${b} 0 1 1 0 ${-b*2}Z')`;
     const diameter=genre()?(n?clamp(16,h*.041,31):clamp(36,h*.094,74)):
-      n?clamp(10,Math.min(w*.126,h*.118)*.204,22):clamp(20,h*.054,46);
+      n?clamp(10,Math.min(w*.126,h*.118)*.204,22):common;
     others.forEach((m,i)=>{
       const phase=(i+(index*.31)%1)/others.length;
       const {x,y}=orbitPoint(cx,cy,a,b,phase*360);
-      const d=Math.min(diameter,Math.PI*2*b/others.length*.86);
+      const d=n||genre()?Math.min(diameter,Math.PI*2*b/others.length*.86):diameter;
       const style=loc(x,y,d,d)+`--route:${path};--phase:${fixed(phase*100)}%;--period:${300+index*28}s;`;
       html+=nodeButton(m,'satellite distant',style,n?marker(m):planet(m),true);
     });
@@ -1532,13 +1710,17 @@ function drawOrbit({w,h,cx,cy,n,up,down,linked,list}){
   [up,down].forEach((list,side)=>{
     if(!list.length)return;
     const arc=Math.min(.86,(list.length-1)*.232);
-    const gap=list.length===1?Infinity:2*ry*arc/(list.length-1);
+    // Along a busy arc equal angles give the middle covers more room.
+    const spread=mega()&&list.length>6;
+    const angle=small?1:1.16;
+    const gap=list.length===1?Infinity:spread?2*Math.min(rx,ry)*Math.sin(angle/(list.length-1)):2*ry*arc/(list.length-1);
     const hx=side?w-112:100;
     html+=place('ring-branch',hx,23,null,null,branchHeading(list,side));
     list.forEach((m,i)=>{
-      const t=list.length===1?0:arc*(i*2/(list.length-1)-1);
+      const offset=list.length===1?0:i*2/(list.length-1)-1;
+      const t=spread?Math.sin(angle*offset):arc*offset;
       const x=cx+(side?1:-1)*rx*Math.sqrt(1-t*t),y=cy+ry*t;
-      const d=Math.min(gap*.79,85,h*.133,w*.075);
+      const d=Math.min(gap*(spread ? .86:.79),85,h*.133,w*.075);
       const r=Math.hypot(x-cx,y-cy),dx=(x-cx)/r,dy=(y-cy)/r;
       const a=[cx+dx*(center/2+7),cy+dy*(center/2+7)];
       const b=[x-dx*(d/2+6),y-dy*(d/2+6)];
@@ -1551,7 +1733,9 @@ function drawOrbit({w,h,cx,cy,n,up,down,linked,list}){
       html+=nodeButton(m,'satellite near',loc(x,y,d,d),planet(m)+label,true);
     });
   });
-  html+=orbitCenter(n,cx,cy,center,Math.min(230,rx*.65));
+  const dense=Math.max(up.length,down.length)>6;
+  const caption=mega()?clamp(dense&&small?132:160,rx*.65,230):Math.min(230,rx*.65);
+  html+=orbitCenter(n,cx,cy,center,caption,mega()&&h<440);
   return svg(orbitArrows(small?6:8)+lines)+html;
 }
 
@@ -1605,7 +1789,8 @@ function splitRoutes(group,limit,linked){
   return dates.filter(g=>g.list.length).map(g=>({...g,label:shortYears(g.list)}));
 }
 function signalBranches({n,w,h,compact,linked,columns,list:catalogList}){
-  const maxRoutes=compact?clamp(5,Math.floor((w-8)/(h<370?51:60)),8):clamp(5,Math.floor((h-45)/78),10);
+  const crowded=n&&w<945&&Math.max(n.up.length,n.down.length)>=5;
+  const maxRoutes=compact?clamp(5,Math.floor((w-8)/(h<370?51:60)),8):clamp(5,Math.floor((h-45)/(crowded?65:78)),10);
   const family=columns.map(s=>{
     const list=catalogList.filter(m=>m!==n&&m.shelf===s);
     const busy=n?Math.max(list.filter(m=>n.up.includes(m)).length,list.filter(m=>n.down.includes(m)).length):0;
@@ -1729,33 +1914,42 @@ function signalStation(m,x,y,slot,pitch,compact){
   }
   const w=compact?Math.min(139,pitch-4):Math.min(158,slot-4);
   const h=compact?Math.min(slot-2,130):Math.min(110,pitch-8);
-  const showYear=compact?h>=84:h>=72, showName=h>=40;
+  const showYear=compact?h>=84:h>=72, showName=h>=40&&(compact||w>=40);
   // Budget the caption with its poster so a single-line title leaves
   // room for a larger cover without pushing neighboring dots away.
-  const fs=compact?clamp(9.5,w*.166,11.5):clamp(11,w*.11,13);
+  let fs=compact?clamp(9.5,w*.166,11.5):clamp(11,w*.11,13);
+  if(w<90&&showName){
+    const longest=Math.max(...m.title.split(' ').map(word=>textWidth(word,fs,'Inter',600)-.025*word.length*fs));
+    if(longest>w-1)fs=Math.max(9.5,fs*(w-1)/longest);
+  }
   const short=compact&&!showYear&&(h<51||textWidth(m.title,fs)<=w-3);
   const caption=showName?(compact?(showYear?40:short?14:Math.ceil(fs*2.16)+5):(showYear?33:25)):0;
   const ph=Math.max(12,Math.min(h-caption-(compact?4:5),compact?86:96,(w-5)*(m.shelf==='music'?1:1.39)));
   const pw=artWidth(m,ph);
   if(compact&&caption)y-=(caption+2)/2;
-  const title=showName?`<span class="station-text" style="font-size:${px(fs)}"><strong>${esc(m.title)}</strong>${showYear?'<small>'+m.year+'</small>':''}</span>`:'';
+  const title=showName?`<span class="station-text${!compact&&w<90?' snug':''}" style="font-size:${px(fs)}"><strong>${esc(m.title)}</strong>${showYear?'<small>'+m.year+'</small>':''}</span>`:'';
   const style=loc(x,y,w,ph)+`--poster-w:${px(pw)};--poster-h:${px(ph)};`;
   return nodeButton(m,short?'station narrow':'station',style,`<span class="print-wrap">${print(m)}</span>${title}`,true);
 }
 // Give each contiguous run a small amount of room before spacing the art.
 // Wider gaps have one stop per release. Coalesced stops fan out in place.
 function signalSpacing(){return state.zoom>=2.5?11:state.zoom>=1.55?16:phone()?24:28}
-function signalStops(list,from,to,linked,point,axis,pitch,compact,yearPosition){
+function signalStops(list,from,to,{linked,indirect,compact},point,axis,pitch,yearPosition,trace){
   if(!list.length)return '';
   const span=to-from,direct=list.filter(m=>linked.has(m)),runs=[[]];
   for(const m of list){
     if(linked.has(m))runs.push([]);
     else runs.at(-1).push(m);
   }
-  const reserve=runs.map(g=>Math.min(compact?27:50,g.length*(compact?22:24)));
+  const maxRows=Math.max(1,Math.floor((pitch-(compact?4:21))/16));
+  const reserve=runs.map(g=>{
+    const count=g.filter(m=>indirect.has(m)).length;
+    const other=g.filter((m,i)=>!indirect.has(m)&&(!i||indirect.has(g[i-1]))).length;
+    return count?Math.ceil((count+other)/maxRows)*18:Math.min(compact?27:50,g.length*(compact?22:24));
+  });
   const total=reserve.reduce((a,b)=>a+b,0);
-  const clearance=compact?runs.reduce((sum,r)=>sum+(r.length>1?16:r.length?12:0),0):reserve.filter(Boolean).length*23;
-  const budget=clamp(span*.21,clearance,span*(compact? .36:.27));
+  const clearance=runs.reduce((sum,g,i)=>sum+(g.some(m=>indirect.has(m))?reserve[i]:g.length?18:0),0);
+  const budget=clamp(span*.21,clearance,span*(direct.length>1? .4:.57));
   const slot=Math.min(compact?113:203,(span-Math.min(total,budget))/Math.max(1,direct.length));
   const bonus=Math.max(0,span-direct.length*slot);
   const space=reserve.map(r=>r*(total?Math.min(1,bonus/total):0));
@@ -1772,20 +1966,32 @@ function signalStops(list,from,to,linked,point,axis,pitch,compact,yearPosition){
   direct.forEach((m,i)=>{
     const {x,y}=point(centers[i],axis);
     html+=signalStation(m,x,y,slot,pitch,compact);
+    trace(m,centers[i]);
   });
   runs.forEach((run,i)=>{
     if(!run.length)return;
     const lo=i?centers[i-1]+slot*.5:from;
     const hi=i<centers.length?centers[i]-slot*.5:to;
     const length=hi-lo;
-    const amount=Math.min(run.length,Math.max(1,Math.floor(length/signalSpacing())));
-    const step=length/amount;
-    for(let j=0;j<amount;j++){
-      const batch=run.slice(Math.floor(run.length*j/amount),Math.floor(run.length*(j+1)/amount));
-      const a=lo+step*(j+.5);
-      const {x,y}=point(a,axis);
-      const m=batch[0],size=Math.min(compact?32:29,Math.max(10,step));
-      const style=loc(x,y,compact?32:size,compact?size:28)+`--diameter:${px(Math.min(8,step*.42))};`;
+    // Only unrelated releases may collapse together. Keep every step of
+    // the active path individually selectable, even on the narrowest rail.
+    const slots=Math.max(1,Math.floor(length/signalSpacing()));
+    const batches=[];
+    for(const m of run){
+      const last=batches.at(-1);
+      if(indirect.has(m)||!last||indirect.has(last[0])||last.length>=Math.ceil(run.length/slots))batches.push([m]);
+      else last.push(m);
+    }
+    const rows=Math.min(maxRows,Math.ceil(batches.length*14/Math.max(length,14)));
+    const steps=Math.ceil(batches.length/rows),step=length/steps;
+    for(const [j,batch] of batches.entries()){
+      const col=Math.floor(j/rows),count=Math.min(rows,batches.length-col*rows);
+      const a=lo+step*(col+.5);
+      const shift=(j%rows-(count-1)/2)*Math.min(18,(pitch-4)/rows);
+      const {x,y}=point(a,axis+shift);
+      const m=batch[0],size=Math.min(compact?32:29,step);
+      const wide=rows>1?Math.min(18,(pitch-4)/rows):Math.min(32,pitch-4);
+      const style=loc(x,y,compact?wide:size,compact?size:wide)+`--diameter:${px(clamp(5,step*.45,8))};`;
       if(batch.length===1){
         html+=nodeButton(m,'quiet-stop',style,marker(m),true);
       }else{
@@ -1818,7 +2024,8 @@ function drawSignal(ctx){
   const earlier=lanes.map(g=>g.list.filter(prior)),later=lanes.map(g=>g.list.filter(next));
   const need=groups=>Math.max(1,...groups.map(list=>list.filter(m=>linked.has(m)).length));
   const a=need(earlier),b=need(later);
-  const balance=compact?clamp(.31,a/(a+b),.69):clamp(.41,a/(a+b),.59);
+  const balance=!compact?clamp(.41,a/(a+b),.59):
+    !earlier.some(g=>g.length) ? .06:!later.some(g=>g.length) ? .94:clamp(.31,a/(a+b),.69);
   const pivot=L+gap+(axisLength-L-R-gap*2)*balance;
   const point=(t,v)=>compact?{x:v,y:t}:{x:t,y:v};
   const xy=(t,v)=>{const p=point(t,v);return fixed(p.x)+' '+fixed(p.y)};
@@ -1843,12 +2050,14 @@ function drawSignal(ctx){
       const end=middle+((i+.5)/lanes.length-.5)*(compact?cardW:cardH)*.78;
       const offset=sign*(compact?6:12);
       const direct=list.filter(m=>linked.has(m));
-      const line=`M${xy(tip,lane)} L${xy(base,lane)} C${xy(base-offset,lane)} ${xy(join+offset,end)} ${xy(join,end)}`;
+      const line=t=>`M${xy(t,lane)} L${xy(base,lane)} C${xy(base-offset,lane)} ${xy(join+offset,end)} ${xy(join,end)}`;
       const tone=direct.length?'active-route':list.length?'passing':'unused';
-      paths+=`<g class="shelf-${group.s} ${tone}"><path class="rail" d="${line}"/>${direct.map(m=>`<path data-link="${m.id}" class="wire rail-focus" d="${line}"/>`).join('')}</g>`;
+      paths+=`<g class="shelf-${group.s} ${tone}"><path class="rail" d="${line(tip)}"/></g>`;
       if(!dir)html+=signalHead(group,compact?v:L*.48,compact?L*.46:lane,compact?pitch-2:L-14,compact?38:pitch-5);
       const inset=compact?2:5;
-      html+=signalStops(list,from+inset,to-inset,linked,point,lane,pitch,compact,yearPosition);
+      html+=signalStops(list,from+inset,to-inset,ctx,point,lane,pitch,yearPosition,(m,t)=>{
+        paths+=thread(edgeBetween(m,n),line(t),'path-link direct-path',m);
+      });
     });
   });
   html+=selectedCard(n,pos.x,pos.y,cardW,cardH,true);
@@ -1959,7 +2168,44 @@ function singleShelf({w,h,n,up,down,compact,cx,cy}){
 
 // Keep every linked cover in its own slot. The remaining space holds
 // selectable grayscale covers, or a single real stack if they do not fit.
-function shelfTile(list,n,x,y,width,height,linked,small){
+function shelfTile(list,x,y,width,height,ctx){
+  const {n,linked,indirect,compact}=ctx;
+  const next=list.filter(m=>indirect.has(m));
+  if(!next.length)return shelfSlot(list,n,x,y,width,height,linked,compact);
+
+  // Keep indirect covers separate from the muted stacks. Use a short
+  // second row on a narrow shelf and a strip beside a wide desktop tile.
+  const direct=list.filter(m=>m===n||linked.has(m));
+  const other=list.filter(m=>m!==n&&!linked.has(m)&&!indirect.has(m));
+  const cells=next.length+Number(!!other.length);
+  let html='';
+  if(direct.length){
+    if(height>width*1.08){
+      const band=Math.min(height*.38,Math.ceil(cells/3)*30);
+      html=shelfSlot(direct,n,x,y-band/2,width,height-band,linked,compact);
+      y+=(height-band)/2;
+      height=band;
+    }else{
+      const band=Math.min(width*.43,Math.ceil(cells/2)*42);
+      html=shelfSlot(direct,n,x-band/2,y,width-band,height,linked,compact);
+      x+=(width-band)/2;
+      width=band;
+    }
+  }
+  const rows=clamp(1,Math.round(Math.sqrt(cells*height*.8/width)),cells);
+  const cols=Math.ceil(cells/rows);
+  const dx=Math.min(width/cols,58),dy=height/Math.ceil(cells/cols);
+  const size=Math.min(39,dy*.75,dx*(list[0].shelf==='music' ? .75:1));
+  for(let i=0;i<cells;i++){
+    const r=Math.floor(i/cols),rowLength=Math.min(cols,cells-r*cols);
+    const px=x+(i%cols-(rowLength-1)/2)*dx,py=y-height/2+(r+.5)*dy;
+    html+=i<next.length?miniature(next[i],px,py,size,'',Math.min(dx,dy)):
+      shelfSlot(other,n,px,py,dx,dy,linked,compact);
+  }
+  return html;
+}
+
+function shelfSlot(list,n,x,y,width,height,linked,small){
   if(!list.length)return '';
   const bright=list.filter(m=>m===n||linked.has(m));
   const other=list.filter(m=>m!==n&&!linked.has(m));
@@ -1971,10 +2217,16 @@ function shelfTile(list,n,x,y,width,height,linked,small){
   if(bright.length===1&&room>=(small?120:131)&&height>=57){
     html+=infoTile(bright[0],x-reserve/2,y,room,height-5,'shelf-item');
   }else if(bright.length){
-    const rows=room/bright.length<29&&height>room/ratio&&bright.length>1?2:1;
-    const cols=Math.ceil(bright.length/rows);
-    const stepX=room/cols,stepY=height/rows;
-    const ph=Math.max(10,Math.min(stepY-10,(stepX-7)/ratio)),pw=artWidth(bright[0],ph);
+    // Try each row count. Multiple same-year covers can use the height
+    // of their cell instead of competing for a single narrow strip.
+    let ph=-Infinity,stepX,stepY,rows,cols;
+    for(let r=1;r<=bright.length;r++){
+      const c=Math.ceil(bright.length/r),dx=room/c,dy=height/r;
+      const size=Math.min(dy-(dy<48?5:10),(dx-(dx<32?4:7))/ratio);
+      if(size>ph){ph=size;rows=r;cols=c;stepX=dx;stepY=dy}
+    }
+    ph=Math.max(6,ph);
+    const pw=artWidth(bright[0],ph);
     bright.forEach((m,i)=>{
       const row=Math.floor(i/cols);
       const offset=i%cols-(Math.min(cols,bright.length-row*cols)-1)/2;
@@ -2005,10 +2257,18 @@ function drawShelf(ctx){
   if(!mega())return singleShelf(ctx);
   const {w,h,n,linked,compact,columns,list}=ctx;
   const left=compact?46:clamp(82,w*.085,128),right=compact?5:15,top=compact?37:44;
-  const capacity=clamp(4,Math.floor((h-top)/(compact?61:87)),8);
+  const capacity=clamp(4,Math.floor((h-top)/(compact?53:87)),8);
   const rows=shelfYears(list,n,capacity,linked);
   const cw=(w-left-right)/columns.length,bottom=h-5;
-  const weights=rows.map(row=>row.includes(n)?1.29:row.some(m=>linked.has(m))?1:compact ? .5:.54);
+  const weights=rows.map(row=>{
+    const extra=row.some(m=>ctx.indirect.has(m));
+    if(row.includes(n))return extra?1.48:1.29;
+    if(row.some(m=>linked.has(m))){
+      const crowded=columns.some(s=>row.filter(m=>linked.has(m)&&m.shelf===s).length>1);
+      return (extra?1.22:1)+(crowded ? .24:0);
+    }
+    return extra ? .72:compact ? .5:.54;
+  });
   const unit=(bottom-top)/weights.reduce((sum,v)=>sum+v,0);
   let lines='',html=place('shelf-year mono',left*.51,top*.5,null,null,'Year '+icon('down'));
   columns.forEach((s,i)=>{
@@ -2029,130 +2289,156 @@ function drawShelf(ctx){
     if(r)lines+=`<path class="row-rule" d="M8 ${y-height/2}H${w-right}"/>`;
     columns.forEach((s,i)=>{
       const x=left+(i+.5)*cw,group=row.filter(m=>m.shelf===s);
-      html+=shelfTile(group,n,x,y,cw-3,height,linked,compact);
+      html+=shelfTile(group,x,y,cw-3,height,ctx);
     });
   });
   return svg(lines)+html;
 }
 
-// In Show all, keep the last trail legible on the full catalog. Pull each
-// connected work out of its period stack so a line always ends on the
-// actual cover. The rest of the period still fits beside it or below it.
-function catalogCell(entries,label,x,y,w,h,points,compact){
-  const ref=active(),signal=state.look===3;
-  const lit=points?entries.filter(m=>m===ref||isRelated(ref,m)):[];
-  const others=lit.length?entries.filter(m=>!lit.includes(m)):entries;
-  const strip=others.length&&lit.length?Math.min(compact?h*.34:w*.36,compact?36:65):0;
-  const wide=w-(compact?0:strip),high=h-(compact?strip:0);
-  let html='';
-  if(lit.length){
-    const ratio=lit[0].shelf==='music'?1:.69;
-    // Use the larger of one row or two when several links share an era.
-    const size=rows=>Math.min(high/rows-9,(wide/Math.ceil(lit.length/rows)-(compact?11:15))/ratio);
-    const rows=lit.length>1&&size(2)>size(1)?2:1;
-    const cols=Math.ceil(lit.length/rows),ph=Math.max(10,Math.min(size(rows),signal?77:107));
-    lit.forEach((m,i)=>{
-      const row=Math.floor(i/cols);
-      const col=i%cols-(Math.min(cols,lit.length-row*cols)-1)/2;
-      const xx=x-(compact?0:strip/2)+col*wide/cols;
-      const yy=y-(compact?strip/2:0)+(row-(rows-1)/2)*high/rows;
-      const role=m===ref?'origin':ref.up.includes(m)?'source':'inspired';
-      points.set(m,{x:xx,y:yy,w:ph*ratio,h:ph});
-      html+=nodeButton(m,'library-cover trace-'+role,loc(xx,yy,ph*ratio,ph),print(m),true);
-    });
-  }
-  if(!others.length)return html;
-  const spaceW=strip&&!compact?strip:w,spaceH=strip&&compact?strip:h;
-  const xx=x+(strip&&!compact?wide/2:0),yy=y+(strip&&compact?high/2:0);
-  const ph=Math.min(spaceH*.76,spaceW*(others.length===1 ? .88:.72),signal?68:108);
-  const cls=points?' trace-other':'';
-  if(others.length===1){
-    return html+nodeButton(others[0],'library-cover'+cls,loc(xx,yy,artWidth(others[0],ph),ph),print(others[0]),true);
-  }
-  return html+stackButton(others,label,xx,yy,Math.min(spaceW*.76,ph*1.14),ph,
-    'Select a work to see its links.','catalog-stack '+shelfOf(others[0])+cls);
+// All three overviews use the same connected works and their actual
+// edges. Positions come entirely from the catalog and viewport, never the
+// last selection. No featured cover, hidden root, or afterimage on return.
+function separateStops(values,lo,hi,minimum){
+  const gap=Math.min(minimum,(hi-lo)/Math.max(1,values.length-1));
+  const result=[];
+  values.forEach((v,i)=>{
+    const start=i?result[i-1]+gap:lo;
+    result.push(clamp(start,v,hi-gap*(values.length-i-1)));
+  });
+  return result;
+}
+function miniature(m,x,y,height,cls='',hit=height){
+  const width=artWidth(m,height);
+  const style=loc(x,y,Math.max(width,hit*.87),hit)+`--poster-w:${px(width)};--poster-h:${px(height)};`;
+  return nodeButton(m,'mini-work '+cls,style,print(m),true);
+}
+function edgeCurve(a,b,vertical){
+  const along=key=>(a[key]+b[key])/2;
+  return vertical?`M${a.x} ${a.y}C${a.x} ${along('y')} ${b.x} ${along('y')} ${b.x} ${b.y}`:
+    `M${a.x} ${a.y}C${along('x')} ${a.y} ${along('x')} ${b.y} ${b.x} ${b.y}`;
+}
+function thread(edge,path,cls,peer=item(edge.to)){
+  return `<path class="wire ${cls} ${shelfOf(peer)}" data-from="${edge.from}" data-to="${edge.to}" d="${path}"/>`;
+}
+function overviewThreads(points,vertical){
+  return edges.map(e=>thread(e,edgeCurve(points.get(item(e.from)),points.get(item(e.to)),vertical),'overview-wire')).join('');
 }
 
-// Prefer a direct curve. When another connected cover would conceal
-// the line, bend through the nearest open space on either side.
-function tracePath(a,b,points,vertical,bounds){
-  const cross=Math.abs(a.x-b.x)<Math.abs(a.y-b.y);
-  const midX=(a.x+b.x)/2,midY=(a.y+b.y)/2;
-  const step=Math.min(48,Math.hypot(a.x-b.x,a.y-b.y)*.32);
-  let best,cost=Infinity;
-  for(const offset of [0,1,-1,2,-2]){
-    const dx=cross?offset*step:0,dy=cross?0:offset*step;
-    const x1=(vertical?a.x:midX)+dx,x2=(vertical?b.x:midX)+dx;
-    const y1=(vertical?midY:a.y)+dy,y2=(vertical?midY:b.y)+dy;
-    let hits=0;
-    for(let i=1;i<24;i++){
-      const t=i/24,u=1-t;
-      const x=u**3*a.x+3*u*t*(u*x1+t*x2)+t**3*b.x;
-      const y=u**3*a.y+3*u*t*(u*y1+t*y2)+t**3*b.y;
-      if(x<bounds.left||x>bounds.w-4||y<bounds.top||y>bounds.h-4)hits+=3;
-      for(const p of points.values()){
-        if(p!==a&&p!==b&&Math.abs(p.x-x)<p.w/2+4&&Math.abs(p.y-y)<p.h/2+4)hits++;
+// Place time along the long axis. Within each slice, alternate passes
+// toward sources and successors to group related works and reduce crossings.
+function paperOverview({list,w,h,compact}){
+  const start=compact?44:33,end=compact?w-7:h-12;
+  const axis=compact?h:w,span=end-start;
+  const count=clamp(10,Math.round(Math.sqrt(list.length*axis/span)),23);
+  const pitch=axis/count,step=span/Math.ceil(list.length/count);
+  const size=Math.min(pitch*.63,step*.72,compact?33:54);
+  const columns=Array.from({length:count},(_,i)=>list.slice(Math.floor(i*list.length/count),Math.floor((i+1)*list.length/count)));
+  const pos=new Map(),points=new Map();
+  const origin=m=>start+span*(order.indexOf(m.shelf)+.5)/order.length;
+  for(const m of list)pos.set(m,origin(m));
+  for(let pass=0;pass<8;pass++){
+    const forward=!(pass%2);
+    for(const col of forward?columns:columns.slice().reverse()){
+      const target=new Map();
+      for(const m of col){
+        const family=forward&&m.up.length?m.up:!forward&&m.down.length?m.down:neighbors(m);
+        const mean=family.reduce((sum,t)=>sum+pos.get(t),0)/family.length;
+        target.set(m,mean*.68+pos.get(m)*.2+origin(m)*.12);
       }
+      col.sort((a,b)=>target.get(a)-target.get(b)||timeOrder(a,b));
+      const desired=col.map((m,i)=>target.get(m)*.58+(start+span*(i+.5)/col.length)*.42);
+      const tracks=separateStops(desired,start+step*.5,end-step*.5,step*.92);
+      col.forEach((m,i)=>pos.set(m,tracks[i]));
     }
-    if(hits<cost){
-      cost=hits;
-      best=`M${a.x} ${a.y}C${x1} ${y1} ${x2} ${y2} ${b.x} ${b.y}`;
-    }
-    if(!hits)break;
   }
-  return best;
-}
-function catalogTrace(points,vertical,bounds){
-  const ref=active(),root=points.get(ref);
-  return neighbors(ref).map(m=>{
-    const peer=points.get(m),source=ref.up.includes(m);
-    const [a,b]=source?[peer,root]:[root,peer];
-    const path=tracePath(a,b,points,vertical,bounds);
-    return `<g class="wire catalog-wire ${shelfOf(m)} ${source?'incoming':'outgoing'}" data-link="${m.id}">
-      <path class="trace-bed" d="${path}"/><path class="trace-path" d="${path}"/></g>`;
-  }).join('');
-}
-
-function catalogMap(ctx){
-  const {w,h,list,compact}=ctx;
-  const signal=state.look===3,grid=state.look===4;
-  const vertical=compact||grid;
-  const points=!grid&&neighbors(active()).length?new Map():null;
-  const bands=periodGroups(list);
-  const lanes=signal?signalBranches(ctx):order.map(s=>({s,list:list.filter(m=>m.shelf===s)}));
-  const left=compact?44:vertical?105:signal?92:134,top=compact?45:49;
-  const cw=(w-left-(compact?5:17))/(vertical?lanes.length:bands.length);
-  // On a narrow screen, leave extra room for the last work's period.
-  const weights=(vertical?bands:lanes).map(row=>{
-    if(!compact||!points)return 1;
-    if(row.list.includes(active()))return 1.46;
-    return row.list.some(m=>isRelated(active(),m))?1:.78;
-  });
-  const unit=(h-top-8)/weights.reduce((a,b)=>a+b,0);
-  const rh=i=>unit*weights[i];
-  const x=i=>left+(i+.5)*cw;
-  const y=i=>top+weights.slice(0,i).reduce((a,b)=>a+b,0)*unit+rh(i)/2;
-  let html=place('shelf-year mono',left*.5,top*.5,null,null,'Year '+icon(vertical?'down':'arrow')),lines='';
-  bands.forEach(({label,short},i)=>{
-    html+=place('mono row-year',...(vertical?[left/2,y(i),left-2,rh(i)-4]:[x(i),top/2,cw-4,top-2]),esc(compact?short:label));
-    if(i&&grid)lines+=`<path class="row-rule" d="M6 ${y(i)-rh(i)/2}h${w-20}"/>`;
-  });
-  lanes.forEach((g,i)=>{
-    const cls='shelf-'+g.s;
-    html+=signalHead(g,vertical?x(i):left*.5,vertical?top/2:y(i),vertical?cw-2:left-10,vertical?top-3:rh(i)-4);
-    if(grid)lines+=`<rect class="column ${cls}" x="${x(i)-cw/2+1}" y="${top-4}" width="${cw-2}" height="${h-top-4}" rx="6"/><path class="column-top ${cls}" d="M${x(i)-cw/2+4} ${top-3}h${cw-8}"/>`;
-    else{
-      const path=vertical?`M${x(i)} ${top}V${h-9}`:`M${left} ${y(i)}H${w-16}`;
-      lines+=`<path class="${cls} ${signal?'rail':'archive-line'}" d="${path}"/>`;
+  let html='';
+  columns.forEach((col,i)=>{
+    const center=(i+.5)*pitch;
+    const earliest=col.slice().sort(timeOrder)[0];
+    if(i%Math.ceil((compact?60:82)/pitch)===0){
+      html+=place('map-year mono',compact?20:center,compact?center:12,null,null,earliest.year);
     }
-    bands.forEach((band,j)=>{
-      const entries=g.list.filter(m=>band.list.includes(m));
-      if(!entries.length)return;
-      const xx=vertical?x(i):x(j),yy=vertical?y(j):y(i);
-      html+=catalogCell(entries,shelves[g.s]+' · '+band.label,xx,yy,cw,rh(vertical?j:i),points,compact);
+    col.forEach((m,j)=>{
+      const time=center+(j%2?1:-1)*pitch*.095;
+      const x=compact?pos.get(m):time,y=compact?time:pos.get(m);
+      points.set(m,{x,y});
+      html+=miniature(m,x,y,size,'trail-stop',size*1.17);
     });
   });
-  return svg(lines)+(points?svg(catalogTrace(points,vertical,{left,top,w,h})):'')+html;
+  return svg(overviewThreads(points,compact))+html;
+}
+
+// Equal-scale stops in release order. Zoom reveals jackets on narrow rails.
+function signalOverview(ctx){
+  const {list,w,h,compact}=ctx,lanes=signalBranches(ctx);
+  const lead=compact?46:94,limit=(compact?h:w)-10;
+  const pitch=((compact?w:h)-12)/lanes.length;
+  const step=(limit-lead)/Math.max(...lanes.map(g=>g.list.length));
+  const size=Math.min(pitch*.56,step*.76,39);
+  const points=new Map(),dates=new Map(list.map((m,i)=>[m,lead+(limit-lead)*(i+.5)/list.length]));
+  const point=(axis,lane)=>compact?[lane,axis]:[axis,lane];
+  let html='',rails='';
+  lanes.forEach((g,i)=>{
+    const lane=6+pitch*(i+.5);
+    html+=signalHead(g,...point(lead*.48,lane),compact?pitch-2:lead-9,compact?39:pitch-5);
+    rails+=`<path class="rail shelf-${g.s}" d="M${point(lead,lane).join(' ')}L${point(limit,lane).join(' ')}"/>`;
+    const targets=g.list.map((m,j)=>.62*dates.get(m)+.38*(lead+(limit-lead)*(j+.5)/g.list.length));
+    const stops=separateStops(targets,lead+step*.45,limit-step*.45,step*.96);
+    g.list.forEach((m,j)=>{
+      const [x,y]=point(stops[j],lane);
+      points.set(m,{x,y});
+      const hit=Math.min(step*.96,38);
+      if(compact){
+        const style=loc(x,y,Math.min(pitch-3,33),hit)+`--diameter:${px(Math.min(10,size*.79))};--poster-h:${px(size)};--poster-w:${px(artWidth(m,size))};`;
+        html+=nodeButton(m,'mini-work route-dot',style,marker(m)+print(m),true);
+      }else html+=miniature(m,x,y,size,'rail-stop',hit);
+    });
+  });
+  return svg(rails+overviewThreads(points,compact))+html;
+}
+
+// Each shelf keeps its own column. Fit one common cover scale across
+// periods, giving busier eras more rows instead of featuring a single work.
+function shelfOverview({w,h,list,compact}){
+  const left=compact?44:105,top=compact?42:49;
+  const cw=(w-left-(compact?5:17))/order.length;
+  const room=h-top-6,bands=periodGroups(list);
+  const cells=bands.map(b=>order.map(s=>b.list.filter(m=>m.shelf===s)));
+  const cols=(s,size)=>Math.max(1,Math.floor((cw-5)/(size*(s==='music'?1.24:.96))));
+  const rowCounts=size=>cells.map(row=>Math.max(...row.map((cell,i)=>Math.ceil(cell.length/cols(order[i],size)))));
+  let size=compact?38:86,rows=rowCounts(size);
+  while(size>6&&rows.reduce((sum,r)=>sum+r*size*1.22+4,0)>room)rows=rowCounts(--size);
+  const unit=(room-bands.length*4)/rows.reduce((a,b)=>a+b,0);
+  const points=new Map();
+  let html=place('shelf-year mono',left*.5,top*.5,null,null,'Year '+icon('down')),lines='';
+  order.forEach((s,i)=>{
+    const x=left+(i+.5)*cw;
+    html+=signalHead({s},x,top/2,cw-2,top-3);
+    lines+=`<rect class="column shelf-${s}" x="${x-cw/2+1}" y="${top-4}" width="${cw-2}" height="${room+4}" rx="6"/><path class="column-top shelf-${s}" d="M${x-cw/2+4} ${top-3}h${cw-8}"/>`;
+  });
+  let y=top;
+  cells.forEach((row,j)=>{
+    const rh=rows[j]*unit+4;
+    html+=place('mono row-year',left/2,y+rh/2,left-2,rh-3,esc(compact?bands[j].short:bands[j].label));
+    if(j)lines+=`<path class="row-rule" d="M6 ${y}h${w-14}"/>`;
+    row.forEach((cell,i)=>{
+      const per=cols(order[i],size),nr=Math.ceil(cell.length/per);
+      cell.forEach((m,k)=>{
+        const r=Math.floor(k/per),count=Math.min(per,cell.length-r*per);
+        const xx=left+(i+.5)*cw+(k%per-(count-1)*.5)*Math.min((cw-4)/count,size*(m.shelf==='music'?1.4:1.02));
+        const yy=y+rh/2+(r-(nr-1)/2)*unit;
+        points.set(m,{x:xx,y:yy});
+        html+=miniature(m,xx,yy,size,'shelf-stop',size*1.08);
+      });
+    });
+    y+=rh;
+  });
+  return svg(lines+overviewThreads(points,true))+html;
+}
+function catalogMap(ctx){
+  if(state.look===1)return paperOverview(ctx);
+  if(state.look===3)return signalOverview(ctx);
+  return shelfOverview(ctx);
 }
 
 /* Pan and zoom share one camera, including two-pointer touch gestures. */
@@ -2171,7 +2457,7 @@ function highlight(el,show=true){
   if(!n)return;
   hot=el;
   el.classList.add('is-hot');
-  const wires=$$('[data-link="'+n.id+'"]',world);
+  const wires=mega()&&n===active()?[]:$$('[data-link="'+n.id+'"],[data-from="'+n.id+'"],[data-to="'+n.id+'"]',world);
   if(wires.length){
     world.classList.add('has-highlight');
     wires.forEach(w=>w.classList.add('is-hot'));
@@ -2292,7 +2578,9 @@ plot.addEventListener('wheel',e=>{
 },{passive:false});
 plot.addEventListener('pointerover',queueFan);
 plot.addEventListener('pointerout',leaveFan);
-plot.addEventListener('pointerover',e=>{
+// A replacement map can appear under a stationary pointer. Wait for
+// deliberate movement before lighting a cover or showing its tooltip.
+plot.addEventListener('pointermove',e=>{
   if(e.pointerType!=='touch'&&!pointers.size)highlight(e.target.closest('[data-id]'));
 });
 plot.addEventListener('pointerout',e=>{if(hot&&!hot.contains(e.relatedTarget))clearHover()});
@@ -2330,7 +2618,7 @@ function doAction(what){
 function nearbyStop(e){
   if(blockClick||!plot.contains(e.target)||!(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents))return;
   let best=null,radius=22;
-  for(const el of $$('.node,.quiet-cluster,.muted-stack,.catalog-stack,.tag-fan',world)){
+  for(const el of $$('.node,.quiet-cluster,.muted-stack,.tag-fan',world)){
     const b=el.getBoundingClientRect();
     if(!b.width||!b.height)continue;
     const d=Math.hypot(e.clientX-b.x-b.width*.5,e.clientY-b.y-b.height*.5);

@@ -9,10 +9,10 @@
 <title>Work details · Culture Stack</title>
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="culture-stack.png">
-<link rel="stylesheet" href="prototype.css?v=5">
+<link rel="stylesheet" href="prototype.css?v=6">
 <script defer src="catalog.js"></script>
 <script defer src="genre-data.js?v=4"></script>
-<script defer src="prototype.js?v=5"></script>
+<script defer src="prototype.js?v=6"></script>
 </head>
 <body data-theme="dark" data-look="1" data-mode="mega" data-screen="work">
 <header class="mast">
@@ -30,6 +30,7 @@
       <button data-look="2" hidden title="Orbit · Desktop" aria-pressed="false"><i data-icon="orbit"></i>Orbit</button>
     </nav>
     <div class="utilities">
+      <button class="icon-btn page-find" data-action="find" aria-label="Find a title" hidden><i data-icon="search"></i></button>
       <button id="frameBtn" class="phone-btn" aria-pressed="false" aria-label="Phone frame"><i data-icon="phone"></i><span>Phone frame</span></button>
       <span class="divider"></span>
       <div class="switch themes" role="group" aria-label="Liner Notes appearance">
@@ -53,7 +54,6 @@
       </div>
       <div class="mode-tools">
         <div id="mapLinks"></div>
-        <button class="icon-btn compact-search" data-action="find" aria-label="Find a title"><i data-icon="search"></i></button>
       </div>
     </section>
     <section class="board" aria-label="Interactive tree">

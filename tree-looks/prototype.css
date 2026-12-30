@@ -77,7 +77,7 @@ h1,h2,h3{font:700 40px/1.06 var(--display);letter-spacing:-.05em;text-wrap:balan
 
 
 
-.compact-search,.compact-recenter{display:none}
+.compact-recenter{display:none}
 .board{position:relative;min-height:0;flex:1;display:flex;flex-direction:column;background:var(--bgSoft);border:1px solid var(--line);border-radius:22px;overflow:hidden;isolation:isolate;--pad:clamp(17px,1.8vw,36px)}
 .board:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle at center,var(--dots) .92px,transparent 1.12px) center/21px 21px;mask-image:linear-gradient(transparent,black 21%,black 79%,transparent)}
 .toolbar,.tools{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;padding:20px var(--pad) 8px;z-index:1;user-select:none}
@@ -222,8 +222,6 @@ kbd{font:500 11px/18px var(--mono);border-radius:5px;padding:0 5px;border:1px so
 
 
 
- .compact-search{display:inline-flex;height:40px;width:40px;border-color:var(--line)}
- .compact-search .ico{font-size:17px}
  .board{border-width:1px 0 0;border-radius:0;--pad:15px}
  .toolbar{grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;padding:11px var(--pad) 0}
  #crumbs .here,#crumbs button,#goBack{font-size:12px}
@@ -427,7 +425,6 @@ kbd{font:500 11px/18px var(--mono);border-radius:5px;padding:0 5px;border:1px so
  .mode-tools{margin-top:6px}
  #device{min-height:577px}
 
- .compact-search{width:37px;height:37px}
  .tools{padding-block:4px 3px}
  .toolbar{gap:2px 8px}
  .framed #device{height:max(636px,calc(100dvh - var(--mast) - 36px))}
@@ -738,8 +735,6 @@ body[data-mode=mega] .hub .planet-caption strong{font-size:min(24px,var(--ts));-
 .rail{stroke-width:1.65;stroke:color-mix(in srgb,var(--shelf) 58%,var(--line2))}
 .passing .rail{opacity:.33;stroke-width:1.25}
 .unused .rail{opacity:.15;stroke-dasharray:2 6;stroke-width:1.65}
-.rail-focus{stroke-width:0}
-.rail-focus.is-hot{stroke-width:2.8}
 .has-highlight .rail{opacity:.35}
 .has-highlight .unused .rail{opacity:.08}
 .station{border-radius:6px;flex-direction:column}
@@ -759,7 +754,6 @@ body[data-mode=mega] .hub .planet-caption strong{font-size:min(24px,var(--ts));-
  .route-head .ico{font-size:13px}
  .route-head span{font-size:10px;letter-spacing:-.035em}
  .rail{stroke-width:1.45}
- .rail-focus.is-hot{stroke-width:2.3}
  .station-text{top:calc(100% + 5px);background:color-mix(in srgb,var(--bgSoft) 94%,transparent);border-radius:3px;padding-block:1px;line-height:1.08;letter-spacing:-.031em}
  .station-text small{font-size:9px}
  .station .print-wrap{border-radius:4px;box-shadow:0 0 0 1px var(--bgSoft),0 0 0 2px var(--shelf)}
@@ -1009,22 +1003,23 @@ body[data-theme=light]{--textMute:#69645c}
 .rail-tile{border-radius:7px}
 .station-text strong{overflow-wrap:normal;white-space:normal;word-break:normal}
 .station.narrow .station-text strong{text-overflow:ellipsis;white-space:nowrap;display:block;max-width:100%}
-.muted-stack.shelf-music .print,.catalog-stack.shelf-music .print{height:auto;aspect-ratio:1}
-.library-cover .print{height:100%;width:100%;border-radius:6px;box-shadow:0 2px 8px #0003,0 0 0 1px var(--line2)}
-.library-cover.is-hot .print{transform:scale(1.07)}
-.map-svg:has(.catalog-wire){z-index:1}
-.library-cover:is(.trace-origin,.trace-source,.trace-inspired){z-index:2}
-.trace-other{opacity:.47;transition:opacity .2s}
-.trace-other:is(.is-hot,:hover,:focus-visible,[aria-expanded=true]){opacity:1;z-index:4}
-.library-cover:is(.trace-origin,.trace-source,.trace-inspired) .print{outline:1.5px solid var(--shelf);outline-offset:1px}
-.library-cover.trace-origin .print{outline-width:3px;outline-offset:2px;box-shadow:0 0 0 6px var(--bgSoft),0 0 25px color-mix(in srgb,var(--shelf) 56%,transparent)}
-.catalog-wire .trace-bed{stroke:var(--bgSoft);stroke-width:4;opacity:.8}
-.catalog-wire .trace-path{stroke-width:1.8;opacity:.9}
-.catalog-wire.incoming .trace-path{stroke-dasharray:3 4}
-.has-highlight .catalog-wire:not(.is-hot){opacity:.25}
-.catalog-wire.is-hot .trace-path{stroke-width:3;opacity:1}
-body[data-browse=true] #world:has(.trace-origin) :is(.archive-line,.rail){opacity:.19}
-.archive-line{stroke:var(--shelf);stroke-dasharray:3 6;opacity:.43}
+.muted-stack.shelf-music .print{height:auto;aspect-ratio:1}
+/* Neutral Mega Tree. All thumbnails share a scale, including the one
+   that led here. Only hover or keyboard focus brings a path forward. */
+.map-year{font-size:10px;color:var(--textSoft);letter-spacing:.045em}
+.mini-work{border-radius:4px}
+.mini-work .print{width:var(--poster-w);height:var(--poster-h);border-radius:clamp(2px,var(--poster-h)*.11,6px);box-shadow:0 0 0 1px var(--line2),0 2px 5px #0002}
+.mini-work:is(.is-hot,:focus-visible) .print{outline:2px solid var(--shelf);outline-offset:1px;transform:scale(1.25)}
+.overview-wire{stroke-width:1.25;stroke:color-mix(in srgb,var(--shelf) 74%,var(--textSoft));opacity:.54}
+body[data-look="3"] .overview-wire,body[data-look="4"] .overview-wire{opacity:.29;stroke-width:1}
+#world.has-highlight .overview-wire{opacity:.12}
+#world .overview-wire.is-hot{opacity:1;stroke-width:2.3;stroke:var(--shelf)}
+#world:not([data-detail=close]) .route-dot .print,#world[data-detail=close] .route-dot .release-dot{display:none}
+.route-dot .release-dot{opacity:.95}
+@container device (max-width:700px){
+ .map-year{font-size:9px;letter-spacing:0}
+ .overview-wire{stroke-width:1;opacity:.62}
+}
 body[data-browse=true] .rail{stroke-opacity:.68}
 @container device (max-width:700px){
  .portrait{gap:3px}
@@ -1346,7 +1341,6 @@ body[data-mode=genre] .hub .planet-caption strong{font-size:min(23px,var(--ts))}
  .phone-scope .ico{font-size:16px}
  .secondary-tree{font-size:12px;gap:5px;padding:0 4px}
  .secondary-tree .ico{font-size:15px}
- .compact-search{height:33px;width:33px}
  .intro{padding-bottom:7px}
  .kind-key{font-size:clamp(11px,3cqw,13px);padding:0 2px;gap:4px}
  .kind-key .ico{font-size:15px}
@@ -1372,7 +1366,6 @@ body[data-mode=genre] .hub .planet-caption strong{font-size:min(23px,var(--ts))}
  #subtitle{font-size:10.6px;line-height:1.23;padding-right:0;margin-top:0}
  .mode-tools{margin-top:1px}
  .secondary-tree,.kind-key{height:32px}
- .compact-search{width:30px;height:30px}
 }
 
 body[data-mode=genre] .leaf.slim .eyebrow{gap:3px;font-size:9px;letter-spacing:0}
@@ -1413,3 +1406,57 @@ body[data-mode=genre] .inspect-art:has(.print[src^="art/music"]) .print{height:a
  .columns .demo-route strong{font-size:10px;gap:3px}
  .columns .demo-route strong .ico{display:none}
 }
+
+/* Keep one page-level search on compact layouts. Influence opens directly
+   on Paper Trail, so the narrow header needs only its first row. */
+.page-find{width:34px;height:34px;flex:none}
+.page-find .ico{font-size:17px}
+body.paper-only .utilities{grid-column:-2/-1}
+body[data-browse=true][data-mode=mega] .walk .divider{display:none}
+body.mobile-map[data-mode=tree] .mode-tools{margin-top:4px}
+@media(max-width:735px){
+ body.paper-only{--mast:54px}
+ body.paper-only .mast-inner{grid-template-rows:1fr}
+}
+@media(max-width:365px){
+ body.mobile-map .brand{font-size:18px;gap:5px}
+ body.mobile-map .utilities{gap:4px}
+}
+.library-caption{align-items:center}
+.library-mega{font:600 13px var(--sans);letter-spacing:-.02em;color:var(--text);gap:6px;min-height:36px}
+.library-mega .ico{font-size:16px}
+.library-mega:hover{color:var(--accent)}
+@container device (max-width:700px){
+ .library-caption{margin-top:10px}
+ .library-mega{font-size:12px}
+}
+/* Keep the desktop geometry and type. Only the artwork has a frame. */
+body[data-mode=tree] :is(.leaf,.selected-card.inline,.branch-tile,.volume){background:transparent;border-color:transparent;box-shadow:none}
+body[data-mode=tree] .selected-card.inline .print-wrap{outline:2px solid var(--shelf);outline-offset:2px;box-shadow:0 5px 18px #0003}
+body[data-mode=tree] .leaf .print{outline:1px solid color-mix(in srgb,var(--shelf) 68%,transparent);outline-offset:1px}
+body[data-mode=tree] .leaf.is-hot .print{outline:2px solid var(--shelf);transform:translateY(-2px)}
+
+/* Active influence paths keep the original cover / dot vocabulary of
+   each view. Solid strokes lead to large covers, dashes continue the chain. */
+.path-link{stroke-width:1.85;opacity:.76}
+.extended-path{stroke-width:1.45;stroke-dasharray:3 3;opacity:.68}
+body[data-look="2"] .overview-wire{opacity:.105;stroke-width:1}
+body[data-look="2"] .extended-path{opacity:.56}
+.has-highlight .path-link:not(.is-hot){opacity:.27}
+.path-link.is-hot{stroke-width:2.4;opacity:1}
+.mini-work.indirect .print{outline:1.5px solid var(--shelf);outline-offset:1px;box-shadow:0 0 10px color-mix(in srgb,var(--shelf) 28%,transparent)}
+.distant.indirect{display:grid;place-items:center}
+body[data-mode=mega] :is(.context,.quiet-cluster) .release-dot{opacity:.4}
+body[data-mode=mega] :is(.context,.quiet-cluster):is(:hover,.is-hot,:focus-visible) .release-dot{opacity:1}
+.indirect .release-dot{opacity:1;box-shadow:0 0 0 1.5px var(--bgSoft),0 0 0 3px var(--shelf),0 0 11px var(--shelf)}
+body[data-mode=mega] .active-route .rail{opacity:.42}
+body[data-mode=mega][data-browse=false] .station-text,body[data-mode=mega] .journal .caption{
+ text-shadow:0 1px 3px var(--bgSoft),0 0 5px var(--bgSoft),0 0 5px var(--bgSoft),0 0 7px var(--bgSoft)
+}
+.journal.brief .caption>span{-webkit-line-clamp:1}
+.journal.brief .caption{margin-top:4px}
+body[data-mode=mega] .hub.short .planet-caption{padding:3px;gap:3px}
+body[data-mode=mega] .hub.short .planet-caption strong{font-size:17px}
+body[data-mode=mega] .hub.short .credit{display:none}
+body[data-mode=mega] .station-text strong{max-width:100%;overflow-wrap:anywhere}
+.station-text.snug{left:-3px;right:-3px}
